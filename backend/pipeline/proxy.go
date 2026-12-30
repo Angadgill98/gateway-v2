@@ -36,7 +36,7 @@ func CreateReverseProxy(target *url.URL, transport *http.Transport) *httputil.Re
 	}
 }
 
-func CreateTransport(upstream *models.Upstream) *http.Transport {
+func CreateTransport(Upstream *models.Upstream) *http.Transport {
 	return &http.Transport{
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 20,
@@ -45,45 +45,53 @@ func CreateTransport(upstream *models.Upstream) *http.Transport {
 	}
 }
 
-func (pm *ProxyManager) SetReverseProxy(upstream *models.Upstream) error {
-	target, err := url.Parse(upstream.URL)
-	if err != nil {
-		return err
-	}
+func (pm *ProxyManager) SetReverseProxy(destination *models.UpstreamInstance) error {
+    target, err := url.Parse(destination.URL)
+    if err != nil {
+        return fmt.Errorf("failed to parse destination URL: %w", err)
+    }
 
-	transport := CreateTransport(upstream)
-	proxy := CreateReverseProxy(target, transport)
+    transport := &http.Transport{
+        MaxIdleConns:        100,
+        MaxIdleConnsPerHost: 20,
+        MaxConnsPerHost:     50,
+        IdleConnTimeout:     90 * time.Second,
+    }
 
-	pm.Mutex.Lock()
-	defer pm.Mutex.Unlock()
+    proxy := CreateReverseProxy(target, transport)
 
-	if pm.Proxies == nil {
-		pm.Proxies = make(map[string]*httputil.ReverseProxy)
-	}
+    pm.Mutex.Lock()
+    defer pm.Mutex.Unlock()
 
-	pm.Proxies[upstream.ID] = proxy
+    if pm.Proxies == nil {
+        pm.Proxies = make(map[string]*httputil.ReverseProxy)
+    }
 
-	return nil
+    pm.Proxies[destination.ID] = proxy
+
+    return nil
 }
 
-func (pm *ProxyManager) GetReverseProxy(upstream *models.Upstream) (*httputil.ReverseProxy, error) {
-	pm.Mutex.RLock()
-	proxy, ok := pm.Proxies[upstream.ID]
-	pm.Mutex.RUnlock()
+func (pm *ProxyManager) GetReverseProxy(destination *models.UpstreamInstance) (*httputil.ReverseProxy, error) {
+    pm.Mutex.RLock()
+    proxy, exists := pm.Proxies[destination.ID]
+    pm.Mutex.RUnlock()
 
-	if !ok {
-		if err := pm.SetReverseProxy(upstream); err != nil {
-			return nil, err
-		}
+    if exists && proxy != nil {
+        return proxy, nil
+    }
 
-		pm.Mutex.RLock()
-		proxy = pm.Proxies[upstream.ID]
-		pm.Mutex.RUnlock()
-	}
+    if err := pm.SetReverseProxy(destination); err != nil {
+        return nil, err
+    }
 
-	if proxy == nil {
-		return nil, fmt.Errorf("proxy not found for upstream: %s", upstream.Name)
-	}
+    pm.Mutex.RLock()
+    proxy = pm.Proxies[destination.ID]
+    pm.Mutex.RUnlock()
 
-	return proxy, nil
+    if proxy == nil {
+        return nil, fmt.Errorf("proxy not found for destination: %s", destination.ID)
+    }
+
+    return proxy, nil
 }

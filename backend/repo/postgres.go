@@ -47,50 +47,54 @@ func NewUpstreamRepo(pool *pgxpool.Pool) *UpstreamRepo {
     }
 }
 
-func (repo *UpstreamRepo) CreateUpstream(ctx context.Context, name string, url string) (*models.Upstream, error) {
+func (repo *UpstreamRepo) CreateUpstream(ctx context.Context, name string, destinations []models.UpstreamInstance) (*models.Upstream, error) {
+    destinationsJSON, err := json.Marshal(destinations)
+    if err != nil {
+        return nil, fmt.Errorf("failed to marshal destinations: %w", err)
+    }
+
     query := `
-        INSERT INTO upstreams (name, url)
+        INSERT INTO upstreams (name, destinations)
         VALUES ($1, $2)
         RETURNING id
     `
 
     upstream := &models.Upstream{}
 
-    err := repo.Pool.QueryRow(ctx, query, name, url).Scan(
-        &upstream.ID,
-    )
-
+    err = repo.Pool.QueryRow(ctx, query, name, destinationsJSON).Scan(&upstream.ID)
     if err != nil {
         return nil, fmt.Errorf("failed to create upstream: %w", err)
     }
 
+    upstream.Name = name
+    upstream.Destinations = destinations
     upstream.RouteIDs = []string{}
-    upstream.Name=name
-    upstream.URL=url
 
     return upstream, nil
 }
 
-func (repo *UpstreamRepo) UpdateUpstream(ctx context.Context, id string, name string, url string) (*models.Upstream, error) {
+func (repo *UpstreamRepo) UpdateUpstream(ctx context.Context, id string, name string, destinations []models.UpstreamInstance) (*models.Upstream, error) {
+    destinationsJSON, err := json.Marshal(destinations)
+    if err != nil {
+        return nil, fmt.Errorf("failed to marshal destinations: %w", err)
+    }
+
     query := `
         UPDATE upstreams
-        SET name = $2, url = $3
+        SET name = $2, destinations = $3
         WHERE id = $1
         RETURNING id
     `
 
     upstream := &models.Upstream{}
 
-    err := repo.Pool.QueryRow(ctx, query, id, name, url).Scan(
-        &upstream.ID,
-    )
-
+    err = repo.Pool.QueryRow(ctx, query, id, name, destinationsJSON).Scan(&upstream.ID)
     if err != nil {
         return nil, fmt.Errorf("failed to update upstream: %w", err)
     }
 
     upstream.Name = name
-    upstream.URL = url
+    upstream.Destinations = destinations
     upstream.RouteIDs = []string{}
 
     return upstream, nil
@@ -137,17 +141,21 @@ func (repo *UpstreamRepo) RegisterRoute(ctx context.Context, upstreamID string, 
 
 func (repo *UpstreamRepo) GetUpstreamByID(ctx context.Context, id string) (*models.Upstream, error) {
     query := `
-        SELECT id, name, url
+        SELECT id, name, destinations
         FROM upstreams
         WHERE id = $1
     `
 
     upstream := &models.Upstream{}
+    var destinationsJSON []byte
 
-    err := repo.Pool.QueryRow(ctx, query, id).Scan(&upstream.ID, &upstream.Name, &upstream.URL)
-
+    err := repo.Pool.QueryRow(ctx, query, id).Scan(&upstream.ID, &upstream.Name, &destinationsJSON)
     if err != nil {
         return nil, fmt.Errorf("failed to get upstream by ID: %w", err)
+    }
+
+    if err := json.Unmarshal(destinationsJSON, &upstream.Destinations); err != nil {
+        return nil, fmt.Errorf("failed to unmarshal upstream destinations: %w", err)
     }
 
     upstream.RouteIDs = []string{}
@@ -157,24 +165,27 @@ func (repo *UpstreamRepo) GetUpstreamByID(ctx context.Context, id string) (*mode
 
 func (repo *UpstreamRepo) GetUpstreamByName(ctx context.Context, name string) (*models.Upstream, error) {
     query := `
-        SELECT id, name, url
+        SELECT id, name, destinations
         FROM upstreams
         WHERE name = $1
     `
 
     upstream := &models.Upstream{}
+    var destinationsJSON []byte
 
-    err := repo.Pool.QueryRow(ctx, query, name).Scan(&upstream.ID, &upstream.Name, &upstream.URL)
-
+    err := repo.Pool.QueryRow(ctx, query, name).Scan(&upstream.ID, &upstream.Name, &destinationsJSON)
     if err != nil {
         return nil, fmt.Errorf("failed to get upstream by name: %w", err)
+    }
+
+    if err := json.Unmarshal(destinationsJSON, &upstream.Destinations); err != nil {
+        return nil, fmt.Errorf("failed to unmarshal upstream destinations: %w", err)
     }
 
     upstream.RouteIDs = []string{}
 
     return upstream, nil
 }
-
 
 
 type RouteRepo struct {

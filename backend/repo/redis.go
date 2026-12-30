@@ -4,8 +4,10 @@ import (
 	"backend/c_error"
 	"backend/models"
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
+
 	"github.com/redis/go-redis/v9"
 )
 
@@ -59,10 +61,15 @@ func InitRedis(addr string, password string, db int) {
 func (rdb *RDB) SetUpstreamByName(ctx context.Context, upstream *models.Upstream) error {
     key := fmt.Sprintf("%s:upstream:%s", redisKey, upstream.Name)
 
-    err := rdb.Pool.HSet(ctx, key, map[string]interface{}{
-        "id":   upstream.ID,
-        "name": upstream.Name,
-        "url":  upstream.URL,
+    destinationsJSON, err := json.Marshal(upstream.Destinations)
+    if err != nil {
+        return fmt.Errorf("failed to marshal upstream destinations: %w", err)
+    }
+
+    err = rdb.Pool.HSet(ctx, key, map[string]interface{}{
+        "id":           upstream.ID,
+        "name":         upstream.Name,
+        "destinations": destinationsJSON,
     }).Err()
 
     if err != nil {
@@ -84,13 +91,18 @@ func (rdb *RDB) GetUpstreamByName(ctx context.Context, name string) (*models.Ups
         return nil, c_error.ErrRedisKeyNotFound
     }
 
-    return &models.Upstream{
-        ID:   data["id"],
-        Name: data["name"],
-        URL:  data["url"],
-    }, nil
-}
+    upstream := &models.Upstream{
+        ID:      data["id"],
+        Name:    data["name"],
+        RouteIDs: []string{},
+    }
 
+    if err := json.Unmarshal([]byte(data["destinations"]), &upstream.Destinations); err != nil {
+        return nil, fmt.Errorf("failed to unmarshal upstream destinations: %w", err)
+    }
+
+    return upstream, nil
+}
 
 
 

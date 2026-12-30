@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"backend/models"
+	"backend/upstream"
 	"context"
 	"net/http"
 	"strings"
@@ -41,13 +42,24 @@ func ExtractPathInfo(path string) (string, string) {
 }
 
 
-func SendReq(req_info *models.ReqInfo, upstream models.Upstream, pm *ProxyManager, w http.ResponseWriter, r *http.Request) {
-	proxy, err := pm.GetReverseProxy(&upstream)
+func SendReq(req_info *models.ReqInfo, Upstream models.Upstream, pm *ProxyManager, w http.ResponseWriter, r *http.Request) {
+	destination, err := upstream.GetDestination(&Upstream)
+    if err != nil {
+        http.Error(w, "No healthy destination available", http.StatusBadGateway)
+        return
+    }
+    
+	proxy, err := pm.GetReverseProxy(destination)
 	if err != nil {
 		http.Error(w, "Failed to get reverse proxy", http.StatusBadGateway)
 		return
 	}
 
+	healthy, err := upstream.HEALTH_MANAGER.Check(Upstream.ID, destination)
+    if err != nil || !healthy {
+        http.Error(w, "Destination is unhealthy", http.StatusBadGateway)
+        return
+    }
 	ctx := context.WithValue(r.Context(), RoutePathKey, req_info.Route)//replace route by using REWRITE function when it sned the req
 	r = r.WithContext(ctx)
 

@@ -40,3 +40,31 @@ func GetUpstream(ctx context.Context, name string) (*models.Upstream, error) {
     // 5. Return upstream
     return upstream, nil
 }
+
+func GetDestination(upstream *models.Upstream) (*models.UpstreamInstance, error) {
+    strategy, exists := DESTINATION_MANAGER_INSTANCE.Get(upstream.ID)
+
+    if !exists {
+        switch upstream.LoadBalancing.Algorithm {
+        case "", "round_robin":
+            strategy = &RoundRobinStrategy{}
+        case "weighted_round_robin":
+            
+            currentWeights := make(map[string]int)
+            
+            for _, destination := range upstream.Destinations {
+                currentWeights[destination.ID] = 0
+            }
+
+            strategy = &WeightedRoundRobinStrategy{
+                CurrentWeights: currentWeights,
+            }
+        default:
+            return nil, fmt.Errorf("unsupported load balancing algorithm: %s", upstream.LoadBalancing.Algorithm)
+        }
+
+        DESTINATION_MANAGER_INSTANCE.Set(upstream.ID, strategy)
+    }
+
+    return strategy.Next(upstream)
+}
