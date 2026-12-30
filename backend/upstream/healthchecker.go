@@ -2,21 +2,22 @@ package upstream
 
 import (
 	"backend/models"
+	"context"
 	"net/http"
 	"net/url"
 	"sync"
 	"time"
 )
 
-
-
-
 type HealthManager  struct {
     Mutex  sync.RWMutex
-    Health map[string]map[string]bool
+    Health map[string]map[string]bool //upstream id ,instace id, healthstatus
+    Routines map[string]context.CancelFunc //instance id , routine ctx 
 }
+
 var HEALTH_MANAGER = &HealthManager{
-    Health: make(map[string]map[string]bool),
+    Health:   make(map[string]map[string]bool),
+    Routines: make(map[string]context.CancelFunc),
 }
 
 func (hm *HealthManager) Check(upstreamID string, destination *models.UpstreamInstance) (bool, error) {
@@ -57,16 +58,24 @@ func (hm *HealthManager) Set(upstreamID string, destinationID string, healthy bo
 }
 
 func StartHealthCheck(upstreamID string, upstreamInstance *models.UpstreamInstance) {
-    interval := time.Duration(upstreamInstance.HealthCheckInterval) * time.Second
+    ctx, cancel := context.WithCancel(context.Background())
 
+    HEALTH_MANAGER.Mutex.Lock()
+    
+    if previousCancel, exists := HEALTH_MANAGER.Routines[upstreamInstance.ID]; exists {
+        previousCancel()
+    }
+    
+    HEALTH_MANAGER.Routines[upstreamInstance.ID] = cancel
+    
+    HEALTH_MANAGER.Mutex.Unlock()
+
+    interval := time.Duration(upstreamInstance.HealthCheckInterval) * time.Second
     if interval <= 0 {
         interval = 10 * time.Second
     }
 
-    client := &http.Client{
-        Timeout: 3 * time.Second,
-    }
-
+    client := &http.Client{Timeout: 3 * time.Second}
     ticker := time.NewTicker(interval)
     defer ticker.Stop()
 
@@ -74,12 +83,10 @@ func StartHealthCheck(upstreamID string, upstreamInstance *models.UpstreamInstan
 
     for {
         target, err := url.JoinPath(upstreamInstance.URL, upstreamInstance.HealthCheckRoute)
-
         healthy := false
 
         if err == nil {
             resp, err := client.Get(target)
-
             if err == nil {
                 healthy = resp.StatusCode >= 200 && resp.StatusCode < 300
                 resp.Body.Close()
@@ -94,6 +101,10 @@ func StartHealthCheck(upstreamID string, upstreamInstance *models.UpstreamInstan
 
         HEALTH_MANAGER.Set(upstreamID, upstreamInstance.ID, healthy)
 
-        <-ticker.C
+        select {
+        case <-ctx.Done():
+            return
+        case <-ticker.C:
+        }
     }
 }
