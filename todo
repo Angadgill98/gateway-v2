@@ -1,0 +1,126 @@
+API Gateway – Development TODO
+Phase 1: Core HTTP server
+Start here
+- [ ] Initialize Go project.
+- [ ] Create HTTP server.
+- [ ] Create route registration system.
+- [ ] Implement route groups and prefixes (/api/v1).
+- [ ] Support GET, POST, PUT, PATCH and DELETE.
+- [ ] Implement request and response forwarding.
+- [ ] Support configurable upstream services.
+- [ ] Implement reverse proxy using httputil.ReverseProxy.
+Example:
+Client
+  |
+  v
+API Gateway :8080
+  |
+  |-- /api/users    ---> User Service :8081
+  |
+  |-- /api/products ---> Product Service :8082
+  |
+  |-- /api/orders   ---> Order Service :8083
+
+
+Phase 2: Routing and configuration
+- [ ] Create route configuration structure.
+- [ ] Map public routes to upstream services.
+- [ ] Support path prefix matching.
+- [ ] Support path rewriting.
+- [ ] Support wildcard routes.
+- [ ] Support route-specific middleware.
+- [ ] Support dynamic route configuration.
+- [ ] Add configuration file support (JSON/YAML).
+- [ ] Add route validation.
+Example configuration:
+routes:
+  - name: users
+    prefix: /api/users
+    target: http://localhost:8081
+
+  - name: products
+    prefix: /api/products
+    target: http://localhost:8082
+
+
+Phase 3: Authentication and security
+- [ ] API key authentication.
+- [ ] JWT authentication.
+- [ ] Token validation.
+- [ ] Role-based access control (RBAC).
+- [ ] CORS configuration.
+- [ ] Request body size limits.
+- [ ] IP allowlist/blocklist.
+- [ ] Security headers.
+- [ ] Request timeout configuration.
+Phase 4: Rate limiting and traffic control
+- [ ] Implement rate limiting.
+- [ ] Support per-IP rate limits.
+- [ ] Support per-API-key rate limits.
+- [ ] Implement token bucket algorithm.
+- [ ] Add request throttling.
+- [ ] Add concurrent request limits.
+- [ ] Return HTTP 429 when limits are exceeded.
+Phase 5: Load balancing
+- [ ] Support multiple upstream instances.
+- [ ] Implement round-robin load balancing.
+- [ ] Implement weighted round-robin.
+- [ ] Add health checks.
+- [ ] Remove unhealthy instances from rotation.
+- [ ] Add automatic failover.
+- [ ] Implement connection pooling.
+Example:
+                  API Gateway
+                       |
+                Load Balancer
+                       |
+          +------------+------------+
+          |            |            |
+       Server 1     Server 2     Server 3
+
+
+Phase 6: Middleware system
+- [ ] Request logging middleware.
+- [ ] Request ID generation.
+- [ ] Authentication middleware.
+- [ ] Rate-limiting middleware.
+- [ ] CORS middleware.
+- [ ] Request/response transformation.
+- [ ] Request validation.
+- [ ] Panic recovery.
+- [ ] Middleware ordering.
+Phase 7: Monitoring and observability
+- [ ] Request count metrics.
+- [ ] Request latency metrics.
+- [ ] Error rate tracking.
+- [ ] Upstream service health dashboard.
+- [ ] Structured logging.
+- [ ] Distributed tracing.
+- [ ] Prometheus metrics endpoint.
+- [ ] Request history.
+Phase 8: Admin dashboard
+Web frontend
+Build a React + TypeScript dashboard.
+- [ ] Dashboard overview.
+- [ ] Create and edit routes.
+- [ ] Configure upstream services.
+- [ ] Enable/disable routes.
+- [ ] Configure authentication.
+- [ ] Configure rate limits.
+- [ ] View request logs.
+- [ ] View service health.
+- [ ] View traffic statistics.
+- [ ] Configure load balancing.
+Phase 9: Advanced features
+- [ ] WebSocket proxying.
+- [ ] Webhook forwarding.
+- [ ] Response caching.
+- [ ] Circuit breaker.
+- [ ] Retry policies.
+- [ ] Request deduplication.
+- [ ] Graceful shutdown.
+- [ ] Hot configuration reload.
+- [ ] TLS termination.
+- [x] API versioning.
+
+
