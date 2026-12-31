@@ -17,6 +17,7 @@ type DB struct {
     Pool         *pgxpool.Pool
     UpstreamRepo *UpstreamRepo
     RouteRepo    *RouteRepo
+    DestinationRepo *DestinationRepo
 }
 
 func NewDB(pool *pgxpool.Pool) *DB {
@@ -24,6 +25,7 @@ func NewDB(pool *pgxpool.Pool) *DB {
         Pool:         pool,
         UpstreamRepo: NewUpstreamRepo(pool),
         RouteRepo:    NewRouteRepo(pool),
+        DestinationRepo: NewDestinationRepo(pool),
     }
 }
 
@@ -85,25 +87,20 @@ func (repo *UpstreamRepo) CreateUpstream(ctx context.Context, name string) (*mod
     query := `
         INSERT INTO upstreams (name)
         VALUES ($1)
-        RETURNING id, name, destinations, routes, load_balancing
+        RETURNING id, name, routes, load_balancing
     `
 
     upstream := &models.Upstream{}
-    var destinationsJSON, routesJSON, loadBalancingJSON []byte
+    var routesJSON, loadBalancingJSON []byte
 
     err := repo.Pool.QueryRow(ctx, query, name).Scan(
         &upstream.ID,
         &upstream.Name,
-        &destinationsJSON,
         &routesJSON,
         &loadBalancingJSON,
     )
     if err != nil {
         return nil, fmt.Errorf("failed to create upstream: %w", err)
-    }
-
-    if err := json.Unmarshal(destinationsJSON, &upstream.Destinations); err != nil {
-        return nil, err
     }
 
     if err := json.Unmarshal(routesJSON, &upstream.RouteIDs); err != nil {
@@ -118,11 +115,6 @@ func (repo *UpstreamRepo) CreateUpstream(ctx context.Context, name string) (*mod
 }
 
 func (repo *UpstreamRepo) UpdateUpstream(ctx context.Context, upstream *models.Upstream) (*models.Upstream, error) {
-    destinationsJSON, err := json.Marshal(upstream.Destinations)
-    if err != nil {
-        return nil, fmt.Errorf("failed to marshal destinations: %w", err)
-    }
-
     routesJSON, err := json.Marshal(upstream.RouteIDs)
     if err != nil {
         return nil, fmt.Errorf("failed to marshal routes: %w", err)
@@ -136,22 +128,24 @@ func (repo *UpstreamRepo) UpdateUpstream(ctx context.Context, upstream *models.U
     query := `
         UPDATE upstreams
         SET name = $2,
-            destinations = $3,
-            routes = $4,
-            load_balancing = $5
+            routes = $3,
+            load_balancing = $4
         WHERE id = $1
     `
 
-    _, err = repo.Pool.Exec(ctx, query,
+    result, err := repo.Pool.Exec(ctx, query,
         upstream.ID,
         upstream.Name,
-        destinationsJSON,
         routesJSON,
         loadBalancingJSON,
     )
 
     if err != nil {
         return nil, fmt.Errorf("failed to update upstream: %w", err)
+    }
+
+    if result.RowsAffected() == 0 {
+        return nil, fmt.Errorf("upstream not found")
     }
 
     return upstream, nil
@@ -197,18 +191,17 @@ func (repo *UpstreamRepo) RegisterRoute(ctx context.Context, upstreamID string, 
 
 func (repo *UpstreamRepo) GetUpstreamByID(ctx context.Context, id string) (*models.Upstream, error) {
     query := `
-        SELECT id, name, destinations, routes, load_balancing
+        SELECT id, name, routes, load_balancing
         FROM upstreams
         WHERE id = $1
     `
 
     upstream := &models.Upstream{}
-    var destinationsJSON, routesJSON, loadBalancingJSON []byte
+    var routesJSON, loadBalancingJSON []byte
 
     err := repo.Pool.QueryRow(ctx, query, id).Scan(
         &upstream.ID,
         &upstream.Name,
-        &destinationsJSON,
         &routesJSON,
         &loadBalancingJSON,
     )
@@ -216,12 +209,8 @@ func (repo *UpstreamRepo) GetUpstreamByID(ctx context.Context, id string) (*mode
         return nil, fmt.Errorf("failed to get upstream by ID: %w", err)
     }
 
-    if err := json.Unmarshal(destinationsJSON, &upstream.Destinations); err != nil {
-        return nil, fmt.Errorf("failed to unmarshal upstream destinations: %w", err)
-    }
-
     if err := json.Unmarshal(routesJSON, &upstream.RouteIDs); err != nil {
-        return nil, fmt.Errorf("failed to unmarshal upstream routes: %w", err)
+        return nil, fmt.Errorf("failed to unmarshal routes: %w", err)
     }
 
     if err := json.Unmarshal(loadBalancingJSON, &upstream.LoadBalancing); err != nil {
@@ -233,18 +222,17 @@ func (repo *UpstreamRepo) GetUpstreamByID(ctx context.Context, id string) (*mode
 
 func (repo *UpstreamRepo) GetUpstreamByName(ctx context.Context, name string) (*models.Upstream, error) {
     query := `
-        SELECT id, name, destinations, routes, load_balancing
+        SELECT id, name, routes, load_balancing
         FROM upstreams
         WHERE name = $1
     `
 
     upstream := &models.Upstream{}
-    var destinationsJSON, routesJSON, loadBalancingJSON []byte
+    var routesJSON, loadBalancingJSON []byte
 
     err := repo.Pool.QueryRow(ctx, query, name).Scan(
         &upstream.ID,
         &upstream.Name,
-        &destinationsJSON,
         &routesJSON,
         &loadBalancingJSON,
     )
@@ -252,12 +240,8 @@ func (repo *UpstreamRepo) GetUpstreamByName(ctx context.Context, name string) (*
         return nil, fmt.Errorf("failed to get upstream by name: %w", err)
     }
 
-    if err := json.Unmarshal(destinationsJSON, &upstream.Destinations); err != nil {
-        return nil, fmt.Errorf("failed to unmarshal upstream destinations: %w", err)
-    }
-
     if err := json.Unmarshal(routesJSON, &upstream.RouteIDs); err != nil {
-        return nil, fmt.Errorf("failed to unmarshal upstream routes: %w", err)
+        return nil, fmt.Errorf("failed to unmarshal routes: %w", err)
     }
 
     if err := json.Unmarshal(loadBalancingJSON, &upstream.LoadBalancing); err != nil {
@@ -269,7 +253,7 @@ func (repo *UpstreamRepo) GetUpstreamByName(ctx context.Context, name string) (*
 
 func (repo *UpstreamRepo) GetAllUpstreams(ctx context.Context) ([]models.Upstream, error) {
     query := `
-        SELECT id, name, destinations, routes, load_balancing
+        SELECT id, name, routes, load_balancing
         FROM upstreams
     `
 
@@ -283,24 +267,19 @@ func (repo *UpstreamRepo) GetAllUpstreams(ctx context.Context) ([]models.Upstrea
 
     for rows.Next() {
         var upstream models.Upstream
-        var destinationsJSON, routesJSON, loadBalancingJSON []byte
+        var routesJSON, loadBalancingJSON []byte
 
         if err := rows.Scan(
             &upstream.ID,
             &upstream.Name,
-            &destinationsJSON,
             &routesJSON,
             &loadBalancingJSON,
         ); err != nil {
             return nil, fmt.Errorf("failed to scan upstream: %w", err)
         }
 
-        if err := json.Unmarshal(destinationsJSON, &upstream.Destinations); err != nil {
-            return nil, fmt.Errorf("failed to unmarshal upstream destinations: %w", err)
-        }
-
         if err := json.Unmarshal(routesJSON, &upstream.RouteIDs); err != nil {
-            return nil, fmt.Errorf("failed to unmarshal upstream routes: %w", err)
+            return nil, fmt.Errorf("failed to unmarshal routes: %w", err)
         }
 
         if err := json.Unmarshal(loadBalancingJSON, &upstream.LoadBalancing); err != nil {
@@ -315,6 +294,64 @@ func (repo *UpstreamRepo) GetAllUpstreams(ctx context.Context) ([]models.Upstrea
     }
 
     return upstreams, nil
+}
+
+func (repo *UpstreamRepo) RegisterDestination(ctx context.Context, upstreamID string, destinationID string) error {
+    query := `
+        UPDATE upstreams
+        SET destinations = destinations || jsonb_build_array($2::TEXT)
+        WHERE id = $1
+        AND NOT destinations @> jsonb_build_array($2::TEXT)
+    `
+
+    result, err := repo.Pool.Exec(ctx, query, upstreamID, destinationID)
+    if err != nil {
+        return fmt.Errorf("failed to register destination: %w", err)
+    }
+
+    if result.RowsAffected() == 0 {
+        return fmt.Errorf("upstream not found or destination already registered")
+    }
+
+    return nil
+}
+
+func (repo *UpstreamRepo) UnregisterDestination(ctx context.Context, upstreamID string, destinationID string) error {
+    query := `
+        UPDATE upstreams
+        SET destinations = destinations - $2
+        WHERE id = $1
+    `
+
+    result, err := repo.Pool.Exec(ctx, query, upstreamID, destinationID)
+    if err != nil {
+        return fmt.Errorf("failed to unregister destination: %w", err)
+    }
+
+    if result.RowsAffected() == 0 {
+        return fmt.Errorf("upstream not found")
+    }
+
+    return nil
+}
+
+func (repo *UpstreamRepo) UnregisterRoute(ctx context.Context, upstreamID string, routeID string) error {
+    query := `
+        UPDATE upstreams
+        SET routes = routes - $2
+        WHERE id = $1
+    `
+
+    result, err := repo.Pool.Exec(ctx, query, upstreamID, routeID)
+    if err != nil {
+        return fmt.Errorf("failed to unregister route: %w", err)
+    }
+
+    if result.RowsAffected() == 0 {
+        return fmt.Errorf("upstream not found")
+    }
+
+    return nil
 }
 
 
@@ -333,106 +370,6 @@ func (repo *UpstreamRepo) UpdateUpstreamStrat(ctx context.Context, id string, al
     }
 
     return updated, nil
-}
-
-func (repo *UpstreamRepo) AddDestination(ctx context.Context, id string, destination models.UpstreamInstance) (*models.Upstream, error) {
-    upstream, err := repo.GetUpstreamByID(ctx, id)
-    if err != nil {
-        return nil, err
-    }
-
-    upstream.Destinations = append(upstream.Destinations, destination)
-
-    updated, err := repo.UpdateUpstream(ctx, upstream)
-    if err != nil {
-        return nil, err
-    }
-
-    return updated, nil
-}
-
-func (repo *UpstreamRepo) DeleteDestination(ctx context.Context, upstreamID string, destinationID string) (*models.Upstream, error) {
-    upstream, err := repo.GetUpstreamByID(ctx, upstreamID)
-    if err != nil {
-        return nil, fmt.Errorf("failed to get upstream: %w", err)
-    }
-
-    found := false
-    destinations := make([]models.UpstreamInstance, 0, len(upstream.Destinations))
-
-    for _, destination := range upstream.Destinations {
-        if destination.ID == destinationID {
-            found = true
-            continue
-        }
-
-        destinations = append(destinations, destination)
-    }
-
-    if !found {
-        return nil, fmt.Errorf("destination not found")
-    }
-
-    upstream.Destinations = destinations
-
-    updated, err := repo.UpdateUpstream(ctx, upstream)
-    if err != nil {
-        return nil, fmt.Errorf("failed to delete destination: %w", err)
-    }
-
-    return updated, nil
-}
-
-func (repo *UpstreamRepo) UpdateDestination(ctx context.Context, upstreamID string, destination models.UpstreamInstance) (*models.Upstream, error) {
-    upstream, err := repo.GetUpstreamByID(ctx, upstreamID)
-    if err != nil {
-        return nil, fmt.Errorf("failed to get upstream: %w", err)
-    }
-
-    found := false
-
-    for i := range upstream.Destinations {
-        if upstream.Destinations[i].ID == destination.ID {
-            upstream.Destinations[i] = destination
-            found = true
-            break
-        }
-    }
-
-    if !found {
-        return nil, fmt.Errorf("destination not found")
-    }
-
-    updated, err := repo.UpdateUpstream(ctx, upstream)
-    if err != nil {
-        return nil, fmt.Errorf("failed to update destination: %w", err)
-    }
-
-    return updated, nil
-}
-
-func (repo *UpstreamRepo) UnregisterRoute(ctx context.Context, upstreamID string, routeID string) error {
-    upstream, err := repo.GetUpstreamByID(ctx, upstreamID)
-    if err != nil {
-        return fmt.Errorf("failed to get upstream: %w", err)
-    }
-
-    updatedRoutes := make([]string, 0, len(upstream.RouteIDs))
-
-    for _, id := range upstream.RouteIDs {
-        if id != routeID {
-            updatedRoutes = append(updatedRoutes, id)
-        }
-    }
-
-    upstream.RouteIDs = updatedRoutes
-
-    _, err = repo.UpdateUpstream(ctx, upstream)
-    if err != nil {
-        return fmt.Errorf("failed to unregister route: %w", err)
-    }
-
-    return nil
 }
 
 
@@ -620,3 +557,180 @@ func (repo *RouteRepo) GetRouteByPath(ctx context.Context, upstreamID string, pa
     return route, nil
 }
 
+
+
+
+
+
+type DestinationRepo struct {
+    Pool *pgxpool.Pool
+}
+
+func NewDestinationRepo(pool *pgxpool.Pool) *DestinationRepo {
+    return &DestinationRepo{
+        Pool: pool,
+    }
+}
+
+func (repo *DestinationRepo) CreateDestination(ctx context.Context, upstreamID string, destination models.UpstreamInstance) (*models.UpstreamInstance, error) {
+    query := `
+        INSERT INTO destinations (
+            upstream_id, url, weight, healthy, active, health_check_route, health_check_interval
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING id
+    `
+
+    err := repo.Pool.QueryRow(
+        ctx,
+        query,
+        upstreamID,
+        destination.URL,
+        destination.Weight,
+        destination.Healthy,
+        destination.Active,
+        destination.HealthCheckRoute,
+        destination.HealthCheckInterval,
+    ).Scan(&destination.ID)
+
+    if err != nil {
+        return nil, fmt.Errorf("failed to create destination: %w", err)
+    }
+
+    return &destination, nil
+}
+
+func (repo *DestinationRepo) UpdateDestination(ctx context.Context, upstreamID string, destination models.UpstreamInstance) (*models.UpstreamInstance, error) {
+    query := `
+        UPDATE destinations
+        SET url = $3,
+            weight = $4,
+            healthy = $5,
+            active = $6,
+            health_check_route = $7,
+            health_check_interval = $8
+        WHERE id = $1 AND upstream_id = $2
+    `
+
+    result, err := repo.Pool.Exec(
+        ctx,
+        query,
+        destination.ID,
+        upstreamID,
+        destination.URL,
+        destination.Weight,
+        destination.Healthy,
+        destination.Active,
+        destination.HealthCheckRoute,
+        destination.HealthCheckInterval,
+    )
+
+    if err != nil {
+        return nil, fmt.Errorf("failed to update destination: %w", err)
+    }
+
+    if result.RowsAffected() == 0 {
+        return nil, fmt.Errorf("destination not found")
+    }
+
+    return &destination, nil
+}
+
+func (repo *DestinationRepo) DeleteDestination(ctx context.Context, upstreamID string, destinationID string) error {
+    query := `
+        DELETE FROM destinations
+        WHERE id = $1 AND upstream_id = $2
+    `
+
+    result, err := repo.Pool.Exec(ctx, query, destinationID, upstreamID)
+    if err != nil {
+        return fmt.Errorf("failed to delete destination: %w", err)
+    }
+
+    if result.RowsAffected() == 0 {
+        return fmt.Errorf("destination not found")
+    }
+
+    return nil
+}
+
+func (repo *DestinationRepo) DeleteDestinationsByUpstreamID(ctx context.Context, upstreamID string) error {
+    query := `
+        DELETE FROM destinations
+        WHERE upstream_id = $1
+    `
+
+    _, err := repo.Pool.Exec(ctx, query, upstreamID)
+    if err != nil {
+        return fmt.Errorf("failed to delete upstream destinations: %w", err)
+    }
+
+    return nil
+}
+
+func (repo *DestinationRepo) GetDestinationsByUpstreamID(ctx context.Context, upstreamID string) ([]models.UpstreamInstance, error) {
+    query := `
+        SELECT id, url, weight, healthy, active, health_check_route, health_check_interval
+        FROM destinations
+        WHERE upstream_id = $1
+    `
+
+    rows, err := repo.Pool.Query(ctx, query, upstreamID)
+    if err != nil {
+        return nil, fmt.Errorf("failed to get destinations: %w", err)
+    }
+    defer rows.Close()
+
+    destinations := make([]models.UpstreamInstance, 0)
+
+    for rows.Next() {
+        var destination models.UpstreamInstance
+
+        err := rows.Scan(
+            &destination.ID,
+            &destination.URL,
+            &destination.Weight,
+            &destination.Healthy,
+            &destination.Active,
+            &destination.HealthCheckRoute,
+            &destination.HealthCheckInterval,
+        )
+        if err != nil {
+            return nil, fmt.Errorf("failed to scan destination: %w", err)
+        }
+
+        destinations = append(destinations, destination)
+    }
+
+    if err := rows.Err(); err != nil {
+        return nil, fmt.Errorf("failed to iterate destinations: %w", err)
+    }
+
+    return destinations, nil
+}
+
+func (repo *DestinationRepo) GetDestinationByID(ctx context.Context, destinationID string) (*models.UpstreamInstance, error) {
+    query := `
+        SELECT id, url, weight, healthy, active, health_check_route, health_check_interval
+        FROM destinations
+        WHERE id = $1
+    `
+
+    var destination models.UpstreamInstance
+
+    err := repo.Pool.QueryRow(ctx, query, destinationID).Scan(
+        &destination.ID,
+        &destination.URL,
+        &destination.Weight,
+        &destination.Healthy,
+        &destination.Active,
+        &destination.HealthCheckRoute,
+        &destination.HealthCheckInterval,
+    )
+
+    if err != nil {
+        return nil, fmt.Errorf("failed to get destination: %w", err)
+    }
+
+    return &destination, nil
+}

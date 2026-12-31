@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { Upstream } from "../Api/models";
 
 interface GlobalStore {
-    selected_upstream: Upstream | null;
+  selected_upstream: Upstream | null;
 
     set_selected_upstream: (upstream: Upstream | null) => void;
     get_selected_upstream: () => Upstream | null;

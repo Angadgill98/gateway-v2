@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/google/uuid"
 )
 type APIResponse struct {
     Success bool        `json:"success"`
@@ -97,7 +96,7 @@ func DeleteUpstream(w http.ResponseWriter, r *http.Request) {
     }
 
     SendSuccess(w, map[string]string{
-        "message": "Upstream and its routes deleted successfully",
+        "message": "Upstream, destinations and routes deleted successfully",
     })
 }
 
@@ -176,15 +175,13 @@ func AddDestination(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    req.Destination.ID = uuid.NewString()
-
-    _, err := repo.GLOBAL_DB.UpstreamRepo.AddDestination(r.Context(), req.UpstreamID, req.Destination)
+    destination, err := repo.GLOBAL_DB.DestinationRepo.CreateDestination(r.Context(), req.UpstreamID, req.Destination)
     if err != nil {
         SendError(w, http.StatusInternalServerError, err)
         return
     }
 
-    SendSuccess(w, req.Destination)
+    SendSuccess(w, destination)
 }
 
 func DeleteDestination(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +197,7 @@ func DeleteDestination(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    _, err := repo.GLOBAL_DB.UpstreamRepo.DeleteDestination(r.Context(), req.UpstreamID, req.DestinationID)
+    err := repo.GLOBAL_DB.DestinationRepo.DeleteDestination(r.Context(), req.UpstreamID, req.DestinationID)
     if err != nil {
         SendError(w, http.StatusInternalServerError, err)
         return
@@ -230,13 +227,57 @@ func UpdateDestination(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    _, err := repo.GLOBAL_DB.UpstreamRepo.UpdateDestination(r.Context(), req.UpstreamID, req.Destination)
+    destination, err := repo.GLOBAL_DB.DestinationRepo.UpdateDestination(r.Context(), req.UpstreamID, req.Destination)
     if err != nil {
         SendError(w, http.StatusInternalServerError, err)
         return
     }
 
-    SendSuccess(w, nil)
+    SendSuccess(w, destination)
+}
+
+func GetDestinationByID(w http.ResponseWriter, r *http.Request) {
+    var req GetDestinationByIDRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.DestinationID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("destination_id is required"))
+        return
+    }
+
+    destination, err := repo.GLOBAL_DB.DestinationRepo.GetDestinationByID(r.Context(), req.DestinationID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, destination)
+}
+
+func GetAllDestinations(w http.ResponseWriter, r *http.Request) {
+    var req GetAllDestinationsRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.UpstreamID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id is required"))
+        return
+    }
+
+    destinations, err := repo.GLOBAL_DB.DestinationRepo.GetDestinationsByUpstreamID(r.Context(), req.UpstreamID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, destinations)
 }
 
 func AddRoute(w http.ResponseWriter, r *http.Request) {
@@ -303,6 +344,28 @@ func GetRoute(w http.ResponseWriter, r *http.Request) {
     }
 
     SendSuccess(w, route)
+}
+
+func GetAllRoutes(w http.ResponseWriter, r *http.Request) {
+    var req GetAllRoutesRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.UpstreamID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id is required"))
+        return
+    }
+
+    routes, err := repo.GLOBAL_DB.RouteRepo.GetRoutesByUpstreamID(r.Context(), req.UpstreamID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, routes)
 }
 
 func DeleteRoute(w http.ResponseWriter, r *http.Request) {

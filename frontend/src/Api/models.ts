@@ -5,6 +5,7 @@ export interface GetUpstreamsListResponse {
 
 export interface GetUpstreamByIDResponse {
     upstream: Upstream;
+    destinations: UpstreamInstance[];
 }
 
 export interface Response<T> {
@@ -16,7 +17,7 @@ export interface Response<T> {
 export interface Upstream {
     id: string;
     name: string;
-    destinations: UpstreamInstance[];
+    destination_ids: string[];
     route_ids: string[];
     load_balancing: LoadBalancingOptions;
 }
@@ -99,3 +100,31 @@ export interface ReqInfo {
     query: Record<string, string[]>;
     headers: Record<string, string>;
 }
+
+export interface GetDestinationByIDRequest {
+    destination_id: string;
+}
+
+export interface GetAllDestinationsRequest {
+    upstream_id: string;
+}
+
+export interface GetAllRoutesRequest {
+    upstream_id: string;
+}
+
+export interface AddDestinationRequest {
+    upstream_id: string;
+    destination: UpstreamInstance;
+}
+
+export interface UpdateDestinationRequest {
+    upstream_id: string;
+    destination: UpstreamInstance;
+}
+
+export interface DeleteDestinationRequest {
+    upstream_id: string;
+    destination_id: string;
+}
+

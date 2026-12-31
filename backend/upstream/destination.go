@@ -7,10 +7,6 @@ import (
 )
 
 
-
-
-
-
 type DestinationStrategy interface {//jsu like traits in rust 
     Next(upstream *models.Upstream) (*models.UpstreamInstance, error)
 }
@@ -45,7 +41,7 @@ type RoundRobinStrategy struct {
 }
 
 func (rr *RoundRobinStrategy) Next(upstream *models.Upstream) (*models.UpstreamInstance, error) {
-    if len(upstream.Destinations) == 0 {
+    if len(upstream.DestinationIDs) == 0 {
         return nil, fmt.Errorf("no destinations available")
     }
 
@@ -74,7 +70,7 @@ type WeightedRoundRobinStrategy struct {
 }
 
 func (wrr *WeightedRoundRobinStrategy) Next(upstream *models.Upstream) (*models.UpstreamInstance, error) {
-    if len(upstream.Destinations) == 0 {
+    if len(upstream.DestinationIDs) == 0 {
         return nil, fmt.Errorf("no destinations available")
     }
 

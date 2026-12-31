@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useState } from "react";
 import { useGlobalStore } from "../../store/global";
-import { AddDestination, AddRoute, ChangeStartegy, DeleteDestination, DeleteRoute, GetRoute, UpdateDestiantion, UpdateRoute } from "./Upstream";
+import { AddDestination, AddRoute, ChangeStartegy, DeleteDestination, DeleteRoute, FetchDestinations, GetRoute, UpdateDestiantion, UpdateRoute } from "./Upstream";
 import type { LoadBalancingOptions, Route, UpstreamInstance } from "../../Api/models";
 
 export const Dashboard = () => {
@@ -22,7 +22,7 @@ export const Dashboard = () => {
             load_balancing_options={upstream.load_balancing}
           />
 
-            <InstancesTempalte upstream_id={upstream.id} destinations={upstream.destinations} />
+            <InstancesTempalte upstream_id={upstream.id} instances_ids={upstream.destination_ids} />
 
             <RoutesTemplate upstream_id={upstream.id} route_ids={upstream.route_ids} />
         </div>
@@ -69,8 +69,19 @@ const StartegySelectTemplate = memo(({upstream_id,load_balancing_options,}: {ups
   },
 );
 
-const InstancesTempalte = memo(({ upstream_id, destinations }: {upstream_id: string;destinations: UpstreamInstance[]}) => {
-  let [showmodal,setshow]=useState(false)
+const InstancesTempalte = memo(({ upstream_id, instances_ids }: {upstream_id: string;instances_ids: string[]}) => {
+  let [showmodal, setshow] = useState(false)
+  let [instances,setInstances]=useState<UpstreamInstance[]>([])
+  useEffect(() => {
+    const temp = async () => {
+        const destinations = await FetchDestinations(upstream_id);
+
+        if (destinations) {
+            setInstances(destinations);
+        }
+    };
+    temp()
+  },[])
 
   let handleAddDest = () => {
     console.log("asd")
@@ -81,9 +92,9 @@ const InstancesTempalte = memo(({ upstream_id, destinations }: {upstream_id: str
       <button onClick={() => { handleAddDest() }}>Add destination</button>
       {showmodal ? <AddDestinationModal upstream_id={ upstream_id } setshow={setshow} />:<></>}
       <ul>
-        {destinations.length > 0 ?
-          destinations.map((dest) => (
-            <DestinationTemplate key={dest.id} upstream_id={upstream_id} destination={dest}/>            
+        {instances.length > 0 ?
+          instances.map((instance) => (
+            <DestinationTemplate key={instance.id} upstream_id={upstream_id} instance={instance}/>            
           ))
           : <p>No destinations</p>
         }
@@ -135,7 +146,7 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
     }
     update_selected_store({
       ...upstream,
-      destinations: [...upstream.destinations, result],
+      destination_ids: [...upstream.destination_ids, result.id],
     });
 
     setshow(false);
@@ -199,79 +210,63 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
   );
 };
 
-const DestinationTemplate = memo(({ upstream_id, destination }: { upstream_id: string, destination: UpstreamInstance }) => {
+const DestinationTemplate = memo(({ upstream_id, instance }: { upstream_id: string, instance: UpstreamInstance }) => {
     const [isEditing, setIsEditing] = useState(false);
-    const [instance, setInstance] = useState<UpstreamInstance>(destination);
-
-    let get_selected_upstream = useGlobalStore(
-      (state) => state.get_selected_upstream,
-    );
+    const [Instance, setInstance] = useState<UpstreamInstance>(instance);
     let update_selected_store = useGlobalStore(
       (state) => state.update_selected_store,
     );
+    let get_selected_upstream = useGlobalStore(
+      (state) => state.get_selected_upstream,
+    );
+    const handleDelete = async () => {
+        const ok = await DeleteDestination(upstream_id, instance.id);
 
-    let handle_delete = async () => {
-      let ok = await DeleteDestination(upstream_id, destination.id);
+        if (!ok) {
+            console.log("Failed to delete destination");
+            return;
+        }
 
-      if (!ok) {
-        console.log("Failed to delete destination");
-        return;
-      }
-
-      let upstream = get_selected_upstream();
-
-      if (!upstream || upstream.id !== upstream_id) {
-        console.log("No matching upstream selected");
-        return;
-      }
-
-      update_selected_store({
-        ...upstream,
-        destinations: upstream.destinations.filter(
-          (item) => item.id !== destination.id,
-        ),
-      });
-    };
-
-    const handleEdit = () => {
-        setInstance({ ...destination });
-        setIsEditing(true);
-    };
-    
-    const handleCancel = () => {
-        setInstance({ ...destination });
-        setIsEditing(false);
-    };
-  
-    const handleChange = (field: keyof UpstreamInstance,value: string | number | boolean,) => {
-      setInstance((prev) => ({
-        ...prev,
-        [field]: value,
-      }));
-    };
-  
-    const handleSave = async () => {
         const upstream = get_selected_upstream();
-    
+       
         if (!upstream || upstream.id !== upstream_id) {
             console.log("No matching upstream selected");
             return;
         }
-    
-        const ok = await UpdateDestiantion(upstream_id, instance);
-    
+
+        update_selected_store({
+            ...upstream,
+            destination_ids: upstream.destination_ids.filter(
+                (id) => id !== instance.id
+            ),
+        });
+    };
+
+    const handleEdit = () => {
+        setInstance({ ...instance });
+        setIsEditing(true);
+    };
+
+    const handleCancel = () => {
+        setInstance({ ...instance });
+        setIsEditing(false);
+    };
+
+    const handleChange = (field: keyof UpstreamInstance, value: string | number | boolean) => {
+        setInstance((prev) => ({
+            ...prev,
+            [field]: value,
+        }));
+    };
+
+    const handleSave = async () => {
+        const ok = await UpdateDestiantion(upstream_id, Instance);
+
         if (!ok) {
             console.log("Failed to update destination");
             return;
         }
-    
-        update_selected_store({
-            ...upstream,
-            destinations: upstream.destinations.map((item) =>
-                item.id === destination.id ? { ...instance } : item
-            ),
-        });
-    
+
         setIsEditing(false);
     };
 
@@ -279,28 +274,51 @@ const DestinationTemplate = memo(({ upstream_id, destination }: { upstream_id: s
         <li>
             {isEditing ? (
                 <>
-                    <input value={instance.url} onChange={(e) => handleChange("url", e.target.value)} />
-                    <input type="number" value={instance.weight} onChange={(e) => handleChange("weight", Number(e.target.value))} />
+                    <input
+                        value={Instance.url}
+                        onChange={(e) => handleChange("url", e.target.value)}
+                    />
+
+                    <input
+                        type="number"
+                        value={Instance.weight}
+                        onChange={(e) => handleChange("weight", Number(e.target.value))}
+                    />
+
                     <label>
-                        <input type="checkbox" checked={instance.healthy} onChange={(e) => handleChange("healthy", e.target.checked)} />
+                        <input
+                            type="checkbox"
+                            checked={Instance.healthy}
+                            onChange={(e) => handleChange("healthy", e.target.checked)}
+                        />
                         Healthy
                     </label>
-                    <input value={instance.health_check_route} onChange={(e) => handleChange("health_check_route", e.target.value)} />
-                    <input type="number" value={instance.health_check_interval} onChange={(e) => handleChange("health_check_interval", Number(e.target.value))} />
+
+                    <input
+                        value={Instance.health_check_route}
+                        onChange={(e) => handleChange("health_check_route", e.target.value)}
+                    />
+
+                    <input
+                        type="number"
+                        value={Instance.health_check_interval}
+                        onChange={(e) => handleChange("health_check_interval", Number(e.target.value))}
+                    />
+
                     <button onClick={handleCancel}>Cancel</button>
                     <button onClick={handleSave}>Save</button>
                 </>
             ) : (
                 <>
-                    <p onClick={handleEdit}>URL: {destination.url}</p>
-                    <p onClick={handleEdit}>Weight: {destination.weight}</p>
-                    <p onClick={handleEdit}>Healthy: {destination.healthy ? "Yes" : "No"}</p>
-                    <p onClick={handleEdit}>Health Check Route: {destination.health_check_route}</p>
-                    <p onClick={handleEdit}>Health Check Interval: {destination.health_check_interval}s</p>
+                    <p onClick={handleEdit}>URL: {instance.url}</p>
+                    <p onClick={handleEdit}>Weight: {instance.weight}</p>
+                    <p onClick={handleEdit}>Healthy: {instance.healthy ? "Yes" : "No"}</p>
+                    <p onClick={handleEdit}>Health Check Route: {instance.health_check_route}</p>
+                    <p onClick={handleEdit}>Health Check Interval: {instance.health_check_interval}s</p>
                 </>
             )}
 
-            <button onClick={handle_delete}>Delete</button>
+            <button onClick={handleDelete}>Delete</button>
         </li>
     );
 });
@@ -332,42 +350,6 @@ const RoutesTemplate = ({ upstream_id, route_ids }: { upstream_id: string, route
       </>
     );
 };
-
-// const RouteTemplate = ({ upstream_id, route_id }: { upstream_id: string, route_id: string }) => {
-  
-//   let [route, setRoute] = useState<Route | null>(null)
-//   useEffect(() => {
-//       const fetchRoute = async () => {
-//           const result = await GetRoute(route_id);
-  
-//           if (!result) {
-//               console.log("Failed to fetch route");
-//               return;
-//           }
-  
-//           setRoute(result);
-//       };
-  
-//       fetchRoute();
-//   }, [route_id]);
-//   return (
-//     <>
-//       { route? <li>
-//           <h3>{route.route_name}</h3>
-//           <p>Path: {route.path}</p>
-//           <p>Methods: {route.methods.join(", ")}</p>
-//           <p>Upstream ID: {route.upstream_id}</p>
-
-//           <details>
-//               <summary>Route Options</summary>
-//               <pre>{JSON.stringify(route.opts, null, 2)}</pre>
-//           </details>
-//       </li>
-//         : <></>}
-      
-//     </>
-//   )
-// }
 
 const RouteTemplate = memo(({ upstream_id, route_id }: { upstream_id: string, route_id: string }) => {
     const [isEditing, setIsEditing] = useState(false);

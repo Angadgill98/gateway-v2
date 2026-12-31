@@ -13,7 +13,8 @@ type GetUpstreamByIDRequest struct {
 }
 
 type GetUpstreamByIDResponse struct {
-    Upstream models.Upstream `json:"upstream"`
+    Upstream     models.Upstream           `json:"upstream"`
+    Destinations []models.UpstreamInstance `json:"destinations"`
 }
 
 type DeleteUpstreamRequest struct {
@@ -32,13 +33,13 @@ type UpdateUpstreamStratRequest struct {
 }
 
 type AddDestinationRequest struct {
-    UpstreamID  string           `json:"upstream_id"`
+    UpstreamID  string                  `json:"upstream_id"`
     Destination models.UpstreamInstance `json:"destination"`
 }
 
 type DeleteDestinationRequest struct {
-    UpstreamID     string `json:"upstream_id"`
-    DestinationID  string `json:"destination_id"`
+    UpstreamID    string `json:"upstream_id"`
+    DestinationID string `json:"destination_id"`
 }
 
 type UpdateDestinationRequest struct {
@@ -63,4 +64,16 @@ type DeleteRouteRequest struct {
 type UpdateRouteRequest struct {
     UpstreamID string       `json:"upstream_id"`
     Route      models.Route `json:"route"`
+}
+
+type GetDestinationByIDRequest struct {
+    DestinationID string `json:"destination_id"`
+}
+
+type GetAllDestinationsRequest struct {
+    UpstreamID string `json:"upstream_id"`
+}
+
+type GetAllRoutesRequest struct {
+    UpstreamID string `json:"upstream_id"`
 }

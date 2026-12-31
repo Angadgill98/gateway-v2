@@ -1,8 +1,6 @@
 import { API } from "../../Api/Api";
 import type { Route, UpstreamInstance } from "../../Api/models";
 
-
-
 export async function ChangeStartegy(upstream_id: string, new_strat: string): Promise<boolean> {
     console.log("[ChangeStartegy] Starting API call", { upstream_id, new_strat });
 
@@ -18,10 +16,51 @@ export async function ChangeStartegy(upstream_id: string, new_strat: string): Pr
 
         console.log("[ChangeStartegy] Strategy updated successfully");
         return true;
-
     } catch (error) {
         console.error("[ChangeStartegy] Exception:", error);
         return false;
+    }
+}
+
+export async function FetchDestinations(upstream_id: string): Promise<UpstreamInstance[] | null> {
+    console.log("[FetchDestinations] Starting API call", { upstream_id });
+
+    try {
+        const response = await API.Upstreams.FetchDestinations(upstream_id);
+
+        console.log("[FetchDestinations] API response:", response);
+
+        if (!response.success || !response.data) {
+            console.error("[FetchDestinations] Failed:", response.error);
+            return null;
+        }
+
+        console.log("[FetchDestinations] Destinations fetched successfully:", response.data);
+        return response.data;
+    } catch (error) {
+        console.error("[FetchDestinations] Exception:", error);
+        return null;
+    }
+}
+
+export async function FetchDestinationByID(destination_id: string): Promise<UpstreamInstance | null> {
+    console.log("[FetchDestinationByID] Starting API call", { destination_id });
+
+    try {
+        const response = await API.Upstreams.FetchDestinationByID(destination_id);
+
+        console.log("[FetchDestinationByID] API response:", response);
+
+        if (!response.success || !response.data) {
+            console.error("[FetchDestinationByID] Failed:", response.error);
+            return null;
+        }
+
+        console.log("[FetchDestinationByID] Destination fetched successfully:", response.data);
+        return response.data;
+    } catch (error) {
+        console.error("[FetchDestinationByID] Exception:", error);
+        return null;
     }
 }
 
@@ -40,7 +79,6 @@ export async function AddDestination(upstream_id: string, destination: Omit<Upst
 
         console.log("[AddDestination] Destination added successfully:", response.data);
         return response.data;
-
     } catch (error) {
         console.error("[AddDestination] Exception:", error);
         return null;
@@ -62,7 +100,6 @@ export async function DeleteDestination(upstream_id: string, destination_id: str
 
         console.log("[DeleteDestination] Destination deleted successfully");
         return true;
-
     } catch (error) {
         console.error("[DeleteDestination] Exception:", error);
         return false;
@@ -84,14 +121,32 @@ export async function UpdateDestiantion(upstream_id: string, destination: Upstre
 
         console.log("[UpdateDestiantion] Destination updated successfully");
         return true;
-
     } catch (error) {
         console.error("[UpdateDestiantion] Exception:", error);
         return false;
     }
 }
 
+export async function FetchRoutes(upstream_id: string): Promise<Route[] | null> {
+    console.log("[FetchRoutes] Starting API call", { upstream_id });
 
+    try {
+        const response = await API.Upstreams.FetchRoutes(upstream_id);
+
+        console.log("[FetchRoutes] API response:", response);
+
+        if (!response.success || !response.data) {
+            console.error("[FetchRoutes] Failed:", response.error);
+            return null;
+        }
+
+        console.log("[FetchRoutes] Routes fetched successfully:", response.data);
+        return response.data;
+    } catch (error) {
+        console.error("[FetchRoutes] Exception:", error);
+        return null;
+    }
+}
 
 export async function AddRoute(upstream_id: string, route: Omit<Route, "route_id" | "upstream_id">): Promise<string | null> {
     console.log("[AddRoute] Starting API call", { upstream_id, route });
@@ -108,7 +163,6 @@ export async function AddRoute(upstream_id: string, route: Omit<Route, "route_id
 
         console.log("[AddRoute] Route created successfully:", response.data);
         return response.data;
-
     } catch (error) {
         console.error("[AddRoute] Exception:", error);
         return null;
@@ -130,7 +184,6 @@ export async function GetRoute(route_id: string): Promise<Route | null> {
 
         console.log("[GetRoute] Route fetched successfully:", response.data);
         return response.data;
-
     } catch (error) {
         console.error("[GetRoute] Exception:", error);
         return null;
@@ -178,4 +231,3 @@ export async function UpdateRoute(upstream_id: string, route: Route): Promise<bo
         return false;
     }
 }
-

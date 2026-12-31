@@ -9,20 +9,21 @@ import (
 
 
 type Upstream struct {
-    ID            string             `json:"id"`
-    Name          string             `json:"name"`
-    Destinations  []UpstreamInstance `json:"destinations"`
-    RouteIDs      []string           `json:"route_ids"`
-    LoadBalancing LoadBalancingOptions `json:"load_balancing"`
+    ID              string               `json:"id"`
+    Name            string               `json:"name"`
+    DestinationIDs   []string             `json:"destination_ids"`
+    RouteIDs         []string             `json:"route_ids"`
+    LoadBalancing    LoadBalancingOptions `json:"load_balancing"`
 }
 
 type UpstreamInstance struct {
-    ID                 string `json:"id"`
-    URL                string `json:"url"`
-    Weight             int    `json:"weight"`
-    Healthy            bool   `json:"healthy"`
-    HealthCheckRoute   string `json:"health_check_route"`
-    HealthCheckInterval int   `json:"health_check_interval"`
+    ID                  string `json:"id"`
+    URL                 string `json:"url"`
+    Weight              int    `json:"weight"`
+    Healthy             bool   `json:"healthy"`
+    Active              bool   `json:"active"`
+    HealthCheckRoute    string `json:"health_check_route"`
+    HealthCheckInterval int    `json:"health_check_interval"`
 }
 
 type LoadBalancingOptions struct {
