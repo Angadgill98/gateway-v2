@@ -1,4 +1,4 @@
-import type { GetUpstreamByIDResponse, GetUpstreamsListResponse, Response } from "./models";
+import type { GetUpstreamByIDResponse, GetUpstreamsListResponse, Response, UpstreamInstance } from "./models";
 
 class Api {
   private url: string;
@@ -39,7 +39,7 @@ class Upstreams {
   }
   
   async FetchUpstreamByID(id: string): Promise<Response<GetUpstreamByIDResponse>> {
-      const response = await fetch(`${this.url}/get`, {
+      const response = await fetch(`${this.url}/get-upstream`, {
           method: "POST",
           headers: {
               "Content-Type": "application/json",
@@ -62,6 +62,63 @@ class Upstreams {
       return await response.json() as Response<{ message: string }>;
   }
 
+  async UpdateUpstreamStrat(upstream_id: string, algorithm: string): Promise<Response<null>> {
+      const response = await fetch(`${this.url}/update-upstream-strat`, {
+          method: "POST",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ upstream_id, algorithm }),
+      });
+  
+      return await response.json() as Response<null>;
+  }
+
+  async AddDestination(upstream_id: string, destination: Omit<UpstreamInstance, "id">): Promise<Response<UpstreamInstance>> {
+      const response = await fetch(`${this.url}/add-destination`, {
+          method: "POST",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+              upstream_id,
+              destination
+          }),
+      });
+  
+      return await response.json() as Response<UpstreamInstance>;
+  }
+
+  async DeleteDestination(upstream_id: string, destination_id: string): Promise<Response<null>> {
+      const response = await fetch(`${this.url}/delete-destination`, {
+          method: "DELETE",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+              upstream_id,
+              destination_id
+          }),
+      });
+  
+      return await response.json() as Response<null>;
+  }
+
+  async UpdateDestination(upstream_id: string, destination: UpstreamInstance): Promise<Response<null>> {
+      const response = await fetch(`${this.url}/update-destination`, {
+          method: "PUT",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+              upstream_id,
+              destination,
+          }),
+      });
+  
+      return await response.json() as Response<null>;
+  }
+  
   
 }
 

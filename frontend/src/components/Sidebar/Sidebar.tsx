@@ -1,7 +1,8 @@
 import React, { memo, useEffect, useRef, useState } from "react";
-import { CreateUpstream, FetchUpstreamsList } from "./sidebar";
-import type { GetUpstreamsListResponse } from "../../Api/models";
+import { CreateUpstream, FetchUpstreamByID, FetchUpstreamsList } from "./sidebar";
+import type { GetUpstreamsListResponse, Upstream } from "../../Api/models";
 import { API } from "../../Api/Api";
+import { useGlobalStore } from "../../store/global";
 
 export const Sidebar = () => {
   const [upstreams_list, setlist] = useState<GetUpstreamsListResponse[]>([]);
@@ -63,9 +64,22 @@ export const Sidebar = () => {
   );
 };
 
-const Upstream_list_item_template = memo(({upstream,delete_upstream,}: {upstream: GetUpstreamsListResponse;delete_upstream: (id: string) => void;}) => {
+const Upstream_list_item_template = memo(({ upstream, delete_upstream, }: { upstream: GetUpstreamsListResponse; delete_upstream: (id: string) => void; }) => {
+  let set_selected_upstream = useGlobalStore((state) => state.set_selected_upstream)
+
+
+  let handle_click=async ()=> {
+    let is_upstream = await FetchUpstreamByID(upstream.id);
+    
+    if (is_upstream === null) {
+        console.log("Upstream is null");
+        return;
+    }
+
+    set_selected_upstream(is_upstream);
+  }
     return (
-      <li>
+      <li onClick={()=>{handle_click()}}>
         <p>{upstream.name}</p>
         <p>{upstream.id}</p>
         <button

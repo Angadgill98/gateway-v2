@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
 )
 type APIResponse struct {
     Success bool        `json:"success"`
@@ -123,12 +126,116 @@ func CreateUpstream(w http.ResponseWriter, r *http.Request) {
     })
 }
 
+func UpdateUpstreamStrat(w http.ResponseWriter, r *http.Request) {
+    var req UpdateUpstreamStratRequest
 
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
 
+    if req.UpstreamID == "" || req.Algorithm == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id and algorithm are required"))
+        return
+    }
 
+    if req.Algorithm != "round_robin" && req.Algorithm != "weighted_round_robin" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("invalid algorithm: supported algorithms are round-robin and weighted-round-robin"))
+        return
+    }
+    
+    _, err := repo.GLOBAL_DB.UpstreamRepo.UpdateUpstreamStrat(r.Context(), req.UpstreamID, req.Algorithm)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
 
+    SendSuccess(w, map[string]string{
+        "message": "upstream strategy updated successfully",
+    })
+}
 
+func AddDestination(w http.ResponseWriter, r *http.Request) {
+    var req AddDestinationRequest
 
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
 
+    if req.UpstreamID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id is required"))
+        return
+    }
 
+    if strings.TrimSpace(req.Destination.URL) == "" ||
+        strings.TrimSpace(req.Destination.HealthCheckRoute) == "" ||
+        req.Destination.Weight <= 0 ||
+        req.Destination.HealthCheckInterval <= 0 {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("all destination fields are required and must be valid"))
+        return
+    }
+
+    req.Destination.ID = uuid.NewString()
+
+    _, err := repo.GLOBAL_DB.UpstreamRepo.AddDestination(r.Context(), req.UpstreamID, req.Destination)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, req.Destination)
+}
+
+func DeleteDestination(w http.ResponseWriter, r *http.Request) {
+    var req DeleteDestinationRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.UpstreamID == "" || req.DestinationID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id and destination_id are required"))
+        return
+    }
+
+    _, err := repo.GLOBAL_DB.UpstreamRepo.DeleteDestination(r.Context(), req.UpstreamID, req.DestinationID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, nil)
+}
+
+func UpdateDestination(w http.ResponseWriter, r *http.Request) {
+    var req UpdateDestinationRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.UpstreamID == "" || req.Destination.ID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id and destination id are required"))
+        return
+    }
+
+    if strings.TrimSpace(req.Destination.URL) == "" ||
+        strings.TrimSpace(req.Destination.HealthCheckRoute) == "" ||
+        req.Destination.Weight <= 0 ||
+        req.Destination.HealthCheckInterval <= 0 {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("destination fields are invalid"))
+        return
+    }
+
+    _, err := repo.GLOBAL_DB.UpstreamRepo.UpdateDestination(r.Context(), req.UpstreamID, req.Destination)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, nil)
+}
 

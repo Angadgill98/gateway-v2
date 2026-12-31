@@ -63,6 +63,14 @@ func SetupApiRoutes(mux *http.ServeMux){
     Api.HandleFunc("/get-upstream", api.GetUpstreamByID)
     Api.HandleFunc("/create-upstream", api.CreateUpstream)
     Api.HandleFunc("/delete-upstream", api.DeleteUpstream)
+    Api.HandleFunc("/update-upstream-strat", api.UpdateUpstreamStrat)
+    Api.HandleFunc("/add-destination", api.AddDestination)
+    Api.HandleFunc("/delete-destination", api.DeleteDestination)
+    Api.HandleFunc("/update-destination", api.UpdateDestination)
+    
+    
+    
+    
     
 	mux.Handle("/api/",http.StripPrefix("/api", Api))
 }

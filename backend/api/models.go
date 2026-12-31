@@ -24,3 +24,25 @@ type DeleteUpstreamRequest struct {
 type CreateUpstreamRequest struct {
     Name string `json:"name"`
 }
+
+
+type UpdateUpstreamStratRequest struct {
+    UpstreamID string `json:"upstream_id"`
+    Algorithm  string `json:"algorithm"`
+}
+
+type AddDestinationRequest struct {
+    UpstreamID  string           `json:"upstream_id"`
+    Destination models.UpstreamInstance `json:"destination"`
+}
+
+type DeleteDestinationRequest struct {
+    UpstreamID     string `json:"upstream_id"`
+    DestinationID  string `json:"destination_id"`
+}
+
+type UpdateDestinationRequest struct {
+    UpstreamID  string                  `json:"upstream_id"`
+    Destination models.UpstreamInstance `json:"destination"`
+}
+
