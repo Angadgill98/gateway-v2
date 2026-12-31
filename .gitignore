@@ -53,3 +53,11 @@ pnpm-debug.log*
 *.db
 *.db-shm
 *.db-wal
+
+
+# Air
+.air.toml
+tmp/
+
+# Environment
+.env
