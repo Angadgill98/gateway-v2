@@ -411,6 +411,31 @@ func (repo *UpstreamRepo) UpdateDestination(ctx context.Context, upstreamID stri
     return updated, nil
 }
 
+func (repo *UpstreamRepo) UnregisterRoute(ctx context.Context, upstreamID string, routeID string) error {
+    upstream, err := repo.GetUpstreamByID(ctx, upstreamID)
+    if err != nil {
+        return fmt.Errorf("failed to get upstream: %w", err)
+    }
+
+    updatedRoutes := make([]string, 0, len(upstream.RouteIDs))
+
+    for _, id := range upstream.RouteIDs {
+        if id != routeID {
+            updatedRoutes = append(updatedRoutes, id)
+        }
+    }
+
+    upstream.RouteIDs = updatedRoutes
+
+    _, err = repo.UpdateUpstream(ctx, upstream)
+    if err != nil {
+        return fmt.Errorf("failed to unregister route: %w", err)
+    }
+
+    return nil
+}
+
+
 
 type RouteRepo struct {
     Pool *pgxpool.Pool

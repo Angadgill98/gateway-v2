@@ -1,7 +1,7 @@
-import React, { memo, useState } from "react";
+import React, { memo, useEffect, useState } from "react";
 import { useGlobalStore } from "../../store/global";
-import { AddDestination, ChangeStartegy, DeleteDestination, UpdateDestiantion } from "./Upstream";
-import type { LoadBalancingOptions, UpstreamInstance } from "../../Api/models";
+import { AddDestination, AddRoute, ChangeStartegy, DeleteDestination, DeleteRoute, GetRoute, UpdateDestiantion, UpdateRoute } from "./Upstream";
+import type { LoadBalancingOptions, Route, UpstreamInstance } from "../../Api/models";
 
 export const Dashboard = () => {
   let upstream = useGlobalStore((state) => state.selected_upstream);
@@ -22,7 +22,9 @@ export const Dashboard = () => {
             load_balancing_options={upstream.load_balancing}
           />
 
-          <InstancesTempalte upstream_id={upstream.id} destinations={upstream.destinations}/>
+            <InstancesTempalte upstream_id={upstream.id} destinations={upstream.destinations} />
+
+            <RoutesTemplate upstream_id={upstream.id} route_ids={upstream.route_ids} />
         </div>
       )}
     </>
@@ -302,3 +304,883 @@ const DestinationTemplate = memo(({ upstream_id, destination }: { upstream_id: s
         </li>
     );
 });
+
+const RoutesTemplate = ({ upstream_id, route_ids }: { upstream_id: string, route_ids: string[] }) => {
+  let [showmodal,setshow]=useState(false)
+  useEffect(() => {
+    
+  },[])
+  let handleAddDest = () => {
+    console.log("asd")
+    setshow(true)
+  };
+  return (
+    <>
+      <h3>ROUTES</h3>
+      <button onClick={() => { handleAddDest() }}>Add Route</button>
+      {showmodal ? <AddRouteModal upstream_id={ upstream_id } setshow={setshow} />:<></>}
+      
+        <ul>
+            {route_ids.length > 0 ? (
+                route_ids.map((route_id) => (
+                  <RouteTemplate key={route_id} upstream_id={upstream_id} route_id={route_id}/>
+                ))
+            ) : (
+                <p>No routes configured</p>
+            )}
+      </ul>
+      </>
+    );
+};
+
+// const RouteTemplate = ({ upstream_id, route_id }: { upstream_id: string, route_id: string }) => {
+  
+//   let [route, setRoute] = useState<Route | null>(null)
+//   useEffect(() => {
+//       const fetchRoute = async () => {
+//           const result = await GetRoute(route_id);
+  
+//           if (!result) {
+//               console.log("Failed to fetch route");
+//               return;
+//           }
+  
+//           setRoute(result);
+//       };
+  
+//       fetchRoute();
+//   }, [route_id]);
+//   return (
+//     <>
+//       { route? <li>
+//           <h3>{route.route_name}</h3>
+//           <p>Path: {route.path}</p>
+//           <p>Methods: {route.methods.join(", ")}</p>
+//           <p>Upstream ID: {route.upstream_id}</p>
+
+//           <details>
+//               <summary>Route Options</summary>
+//               <pre>{JSON.stringify(route.opts, null, 2)}</pre>
+//           </details>
+//       </li>
+//         : <></>}
+      
+//     </>
+//   )
+// }
+
+const RouteTemplate = memo(({ upstream_id, route_id }: { upstream_id: string, route_id: string }) => {
+    const [isEditing, setIsEditing] = useState(false);
+    const [route, setRoute] = useState<Route | null>(null);
+
+    const get_selected_upstream = useGlobalStore((state) => state.get_selected_upstream);
+    const update_selected_store = useGlobalStore((state) => state.update_selected_store);
+
+    useEffect(() => {
+        const fetchRoute = async () => {
+            const result = await GetRoute(route_id);
+
+            if (!result) {
+                console.log("Failed to fetch route");
+                return;
+            }
+
+            setRoute(result);
+        };
+
+        fetchRoute();
+    }, [route_id]);
+
+    const handleEdit = () => {
+        if (!route) return;
+        setRoute({ ...route, methods: [...route.methods], opts: { ...route.opts } });
+        setIsEditing(true);
+    };
+
+    const handleCancel = async () => {
+        const result = await GetRoute(route_id);
+        if (result) setRoute(result);
+        setIsEditing(false);
+    };
+
+    const handleChange = (field: keyof Route, value: string | string[]) => {
+        setRoute((prev) => prev ? { ...prev, [field]: value } : prev);
+    };
+
+    const handleDelete = async () => {
+        const ok = await DeleteRoute(upstream_id, route_id);
+
+        if (!ok) {
+            console.log("Failed to delete route");
+            return;
+        }
+
+        const upstream = get_selected_upstream();
+
+        if (!upstream || upstream.id !== upstream_id) {
+            console.log("No matching upstream selected");
+            return;
+        }
+
+        update_selected_store({
+            ...upstream,
+            route_ids: upstream.route_ids.filter((id) => id !== route_id),
+        });
+    };
+
+    const handleSave = async () => {
+        if (!route) return;
+
+        const upstream = get_selected_upstream();
+
+        if (!upstream || upstream.id !== upstream_id) {
+            console.log("No matching upstream selected");
+            return;
+        }
+
+        const ok = await UpdateRoute(upstream_id, route);
+
+        if (!ok) {
+            console.log("Failed to update route");
+            return;
+        }
+
+        setIsEditing(false);
+    };
+
+    if (!route) return <li>Loading route...</li>;
+
+    return (
+        <li>
+            {isEditing ? (
+                <>
+                    <input
+                        value={route.route_name}
+                        placeholder="Route name"
+                        onChange={(e) => handleChange("route_name", e.target.value)}
+                    />
+
+                    <input
+                        value={route.path}
+                        placeholder="Path"
+                        onChange={(e) => handleChange("path", e.target.value)}
+                    />
+
+                    <label>Methods</label>
+                    {["GET", "POST", "PUT", "PATCH", "DELETE"].map((method) => (
+                        <label key={method}>
+                            <input
+                                type="checkbox"
+                                checked={route.methods.includes(method)}
+                                onChange={(e) => {
+                                    const methods = e.target.checked
+                                        ? [...route.methods, method]
+                                        : route.methods.filter((item) => item !== method);
+                                    handleChange("methods", methods);
+                                }}
+                            />
+                            {method}
+                        </label>
+                    ))}
+
+                    <h4>Matching</h4>
+                    <select
+                        value={route.opts.matching.type}
+                        onChange={(e) =>
+                            setRoute({
+                                ...route,
+                                opts: {
+                                    ...route.opts,
+                                    matching: { ...route.opts.matching, type: e.target.value },
+                                },
+                            })
+                        }
+                    >
+                        <option value="exact">Exact</option>
+                        {/*<option value="prefix">Prefix</option>
+                        <option value="regex">Regex</option>*/}
+                    </select>
+
+                    <h4>Authentication</h4>
+                    <label>
+                        <input
+                            type="checkbox"
+                            checked={route.opts.authentication.enabled}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        authentication: {
+                                            ...route.opts.authentication,
+                                            enabled: e.target.checked,
+                                        },
+                                    },
+                                })
+                            }
+                        />
+                        Enabled
+                    </label>
+
+                    {route.opts.authentication.enabled && (
+                        <>
+                            <select
+                                value={route.opts.authentication.type}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            authentication: {
+                                                ...route.opts.authentication,
+                                                type: e.target.value,
+                                            },
+                                        },
+                                    })
+                                }
+                            >
+                                <option value="api_key">API Key</option>
+                                <option value="jwt">JWT</option>
+                            </select>
+
+                            <input
+                                placeholder="Header"
+                                value={route.opts.authentication.header}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            authentication: {
+                                                ...route.opts.authentication,
+                                                header: e.target.value,
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+
+                            {route.opts.authentication.type === "api_key" && (
+                                <input
+                                    placeholder="API Key"
+                                    value={route.opts.authentication.api_key_config?.key ?? ""}
+                                    onChange={(e) =>
+                                        setRoute({
+                                            ...route,
+                                            opts: {
+                                                ...route.opts,
+                                                authentication: {
+                                                    ...route.opts.authentication,
+                                                    api_key_config: { key: e.target.value },
+                                                },
+                                            },
+                                        })
+                                    }
+                                />
+                            )}
+
+                            {route.opts.authentication.type === "jwt" && (
+                                <input
+                                    placeholder="JWT Key"
+                                    value={route.opts.authentication.jwt_config?.key ?? ""}
+                                    onChange={(e) =>
+                                        setRoute({
+                                            ...route,
+                                            opts: {
+                                                ...route.opts,
+                                                authentication: {
+                                                    ...route.opts.authentication,
+                                                    jwt_config: { key: e.target.value },
+                                                },
+                                            },
+                                        })
+                                    }
+                                />
+                            )}
+                        </>
+                    )}
+
+                    <h4>Rate Limiting</h4>
+                    <label>
+                        <input
+                            type="checkbox"
+                            checked={route.opts.rate_limit.enabled}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        rate_limit: {
+                                            ...route.opts.rate_limit,
+                                            enabled: e.target.checked,
+                                        },
+                                    },
+                                })
+                            }
+                        />
+                        Enabled
+                    </label>
+
+                    {route.opts.rate_limit.enabled && (
+                        <>
+                            <input
+                                type="number"
+                                value={route.opts.rate_limit.capacity}
+                                placeholder="Capacity"
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            rate_limit: {
+                                                ...route.opts.rate_limit,
+                                                capacity: Number(e.target.value),
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+
+                            <input
+                                type="number"
+                                value={route.opts.rate_limit.refill_rate}
+                                placeholder="Refill rate"
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            rate_limit: {
+                                                ...route.opts.rate_limit,
+                                                refill_rate: Number(e.target.value),
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+
+                            <input
+                                value={route.opts.rate_limit.identifier}
+                                placeholder="Identifier"
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            rate_limit: {
+                                                ...route.opts.rate_limit,
+                                                identifier: e.target.value,
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+                        </>
+                    )}
+
+                    <h4>CORS</h4>
+                    <label>
+                        <input
+                            type="checkbox"
+                            checked={route.opts.cors.enabled}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        cors: {
+                                            ...route.opts.cors,
+                                            enabled: e.target.checked,
+                                        },
+                                    },
+                                })
+                            }
+                        />
+                        Enabled
+                    </label>
+
+                    {route.opts.cors.enabled && (
+                        <>
+                            <input
+                                placeholder="Allowed origins (comma separated)"
+                                value={route.opts.cors.allowed_origins.join(", ")}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            cors: {
+                                                ...route.opts.cors,
+                                                allowed_origins: e.target.value.split(",").map((v) => v.trim()),
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+
+                            <input
+                                placeholder="Allowed methods (comma separated)"
+                                value={route.opts.cors.allowed_methods.join(", ")}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            cors: {
+                                                ...route.opts.cors,
+                                                allowed_methods: e.target.value.split(",").map((v) => v.trim()),
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+
+                            <input
+                                placeholder="Allowed headers (comma separated)"
+                                value={route.opts.cors.allowed_headers.join(", ")}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            cors: {
+                                                ...route.opts.cors,
+                                                allowed_headers: e.target.value.split(",").map((v) => v.trim()),
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    checked={route.opts.cors.allow_credentials}
+                                    onChange={(e) =>
+                                        setRoute({
+                                            ...route,
+                                            opts: {
+                                                ...route.opts,
+                                                cors: {
+                                                    ...route.opts.cors,
+                                                    allow_credentials: e.target.checked,
+                                                },
+                                            },
+                                        })
+                                    }
+                                />
+                                Allow credentials
+                            </label>
+                        </>
+                    )}
+
+                    <button onClick={handleCancel}>Cancel</button>
+                    <button onClick={handleSave}>Save</button>
+                </>
+            ) : (
+                <>
+                    <h3 onClick={handleEdit}>{route.route_name}</h3>
+                    <p onClick={handleEdit}>Path: {route.path}</p>
+                    <p onClick={handleEdit}>Methods: {route.methods.join(", ")}</p>
+                    <p onClick={handleEdit}>Matching: {route.opts.matching.type}</p>
+                    <p onClick={handleEdit}>Authentication: {route.opts.authentication.enabled ? route.opts.authentication.type : "Disabled"}</p>
+                    <p onClick={handleEdit}>Rate Limiting: {route.opts.rate_limit.enabled ? "Enabled" : "Disabled"}</p>
+                    <p onClick={handleEdit}>CORS: {route.opts.cors.enabled ? "Enabled" : "Disabled"}</p>
+                </>
+            )}
+
+            <button onClick={handleDelete}>Delete</button>
+        </li>
+    );
+});
+
+const AddRouteModal = ({ upstream_id, setshow }: { upstream_id: string, setshow: React.Dispatch<React.SetStateAction<boolean>> }) => {
+  let get_selected_upstream = useGlobalStore(
+    (state) => state.get_selected_upstream,
+  );
+  let update_selected_store = useGlobalStore(
+    (state) => state.update_selected_store,
+  );
+    const [route, setRoute] = useState<Route>({
+        route_id: "",
+        upstream_id,
+        route_name: "",
+        path: "",
+        methods: ["GET"],
+        opts: {
+            matching: {
+                type: "exact",
+            },
+            authentication: {
+                enabled: false,
+                type: "api_key",
+                header: "Authorization",
+                api_key_config: {
+                    key: "",
+                },
+            },
+            rate_limit: {
+                enabled: false,
+                capacity: 100,
+                refill_rate: 10,
+                identifier: "ip",
+            },
+            cors: {
+                enabled: false,
+                allowed_origins: [],
+                allowed_methods: ["GET"],
+                allowed_headers: ["Content-Type", "Authorization"],
+                allow_credentials: false,
+            },
+        },
+    });
+
+    const [origins, setOrigins] = useState("");
+    const [allowedHeaders, setAllowedHeaders] = useState("Content-Type, Authorization");
+
+    const handleSubmit = async () => {
+        if (!route.route_name.trim() || !route.path.trim() || route.methods.length === 0) {
+            console.log("Please fill all required fields");
+            return;
+        }
+
+        const newRoute = {
+            ...route,
+            upstream_id,
+            opts: {
+                ...route.opts,
+                cors: {
+                    ...route.opts.cors,
+                    allowed_origins: origins.split(",").map((item) => item.trim()).filter(Boolean),
+                    allowed_headers: allowedHeaders.split(",").map((item) => item.trim()).filter(Boolean),
+                },
+            },
+        };
+
+        // Call your AddRoute API helper here.
+      const result = await AddRoute(upstream_id, newRoute);
+
+      if (!result) {
+          console.log("Failed to add route");
+          return;
+      }
+
+      const upstream = get_selected_upstream();
+      
+      if (!upstream || upstream.id !== upstream_id) {
+          console.log("No matching upstream selected");
+          return;
+      }
+      
+      update_selected_store({
+          ...upstream,
+          route_ids: [...upstream.route_ids, result],
+      });
+
+      setshow(false);
+    };
+
+    const toggleMethod = (method: string) => {
+        setRoute((prev) => ({
+            ...prev,
+            methods: prev.methods.includes(method)
+                ? prev.methods.filter((item) => item !== method)
+                : [...prev.methods, method],
+        }));
+    };
+
+    return (
+        <div className="modal-overlay">
+            <div className="modal">
+                <h2>Add Route</h2>
+
+                <h3>Basic Configuration</h3>
+
+                <input
+                    placeholder="Route name"
+                    value={route.route_name}
+                    onChange={(e) => setRoute({ ...route, route_name: e.target.value })}
+                />
+
+                <input
+                    placeholder="Path (e.g. /users)"
+                    value={route.path}
+                    onChange={(e) => setRoute({ ...route, path: e.target.value })}
+                />
+
+                <label>HTTP Methods</label>
+                <div>
+                    {["GET", "POST", "PUT", "PATCH", "DELETE"].map((method) => (
+                        <label key={method}>
+                            <input
+                                type="checkbox"
+                                checked={route.methods.includes(method)}
+                                onChange={() => toggleMethod(method)}
+                            />
+                            {method}
+                        </label>
+                    ))}
+                </div>
+
+                <h3>Matching</h3>
+
+                <select
+                    value={route.opts.matching.type}
+                    onChange={(e) =>
+                        setRoute({
+                            ...route,
+                            opts: {
+                                ...route.opts,
+                                matching: { type: e.target.value },
+                            },
+                        })
+                    }
+                >
+                    <option value="exact">Exact</option>
+                    {/*<option value="prefix">Prefix</option>
+                    <option value="regex">Regex</option>*/}
+                </select>
+
+                <h3>Authentication</h3>
+
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={route.opts.authentication.enabled}
+                        onChange={(e) =>
+                            setRoute({
+                                ...route,
+                                opts: {
+                                    ...route.opts,
+                                    authentication: {
+                                        ...route.opts.authentication,
+                                        enabled: e.target.checked,
+                                    },
+                                },
+                            })
+                        }
+                    />
+                    Enable Authentication
+                </label>
+
+                {route.opts.authentication.enabled && (
+                    <>
+                        <select
+                            value={route.opts.authentication.type}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        authentication: {
+                                            ...route.opts.authentication,
+                                            type: e.target.value,
+                                        },
+                                    },
+                                })
+                            }
+                        >
+                            <option value="api_key">API Key</option>
+                            <option value="jwt">JWT</option>
+                        </select>
+
+                        <input
+                            placeholder="Authentication header"
+                            value={route.opts.authentication.header}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        authentication: {
+                                            ...route.opts.authentication,
+                                            header: e.target.value,
+                                        },
+                                    },
+                                })
+                            }
+                        />
+
+                        {route.opts.authentication.type === "api_key" && (
+                            <input
+                                placeholder="API Key"
+                                value={route.opts.authentication.api_key_config?.key ?? ""}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            authentication: {
+                                                ...route.opts.authentication,
+                                                api_key_config: { key: e.target.value },
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+                        )}
+
+                        {route.opts.authentication.type === "jwt" && (
+                            <input
+                                placeholder="JWT Key"
+                                value={route.opts.authentication.jwt_config?.key ?? ""}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            authentication: {
+                                                ...route.opts.authentication,
+                                                jwt_config: { key: e.target.value },
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+                        )}
+                    </>
+                )}
+
+                <h3>Rate Limiting</h3>
+
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={route.opts.rate_limit.enabled}
+                        onChange={(e) =>
+                            setRoute({
+                                ...route,
+                                opts: {
+                                    ...route.opts,
+                                    rate_limit: {
+                                        ...route.opts.rate_limit,
+                                        enabled: e.target.checked,
+                                    },
+                                },
+                            })
+                        }
+                    />
+                    Enable Rate Limiting
+                </label>
+
+                {route.opts.rate_limit.enabled && (
+                    <>
+                        <input
+                            type="number"
+                            placeholder="Capacity"
+                            value={route.opts.rate_limit.capacity}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        rate_limit: {
+                                            ...route.opts.rate_limit,
+                                            capacity: Number(e.target.value),
+                                        },
+                                    },
+                                })
+                            }
+                        />
+
+                        <input
+                            type="number"
+                            placeholder="Refill Rate"
+                            value={route.opts.rate_limit.refill_rate}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        rate_limit: {
+                                            ...route.opts.rate_limit,
+                                            refill_rate: Number(e.target.value),
+                                        },
+                                    },
+                                })
+                            }
+                        />
+
+                        <input
+                            placeholder="Identifier (ip, user, etc.)"
+                            value={route.opts.rate_limit.identifier}
+                            onChange={(e) =>
+                                setRoute({
+                                    ...route,
+                                    opts: {
+                                        ...route.opts,
+                                        rate_limit: {
+                                            ...route.opts.rate_limit,
+                                            identifier: e.target.value,
+                                        },
+                                    },
+                                })
+                            }
+                        />
+                    </>
+                )}
+
+                <h3>CORS</h3>
+
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={route.opts.cors.enabled}
+                        onChange={(e) =>
+                            setRoute({
+                                ...route,
+                                opts: {
+                                    ...route.opts,
+                                    cors: {
+                                        ...route.opts.cors,
+                                        enabled: e.target.checked,
+                                    },
+                                },
+                            })
+                        }
+                    />
+                    Enable CORS
+                </label>
+
+                {route.opts.cors.enabled && (
+                    <>
+                        <input
+                            placeholder="Allowed origins (comma separated)"
+                            value={origins}
+                            onChange={(e) => setOrigins(e.target.value)}
+                        />
+
+                        <input
+                            placeholder="Allowed headers (comma separated)"
+                            value={allowedHeaders}
+                            onChange={(e) => setAllowedHeaders(e.target.value)}
+                        />
+
+                        <label>
+                            <input
+                                type="checkbox"
+                                checked={route.opts.cors.allow_credentials}
+                                onChange={(e) =>
+                                    setRoute({
+                                        ...route,
+                                        opts: {
+                                            ...route.opts,
+                                            cors: {
+                                                ...route.opts.cors,
+                                                allow_credentials: e.target.checked,
+                                            },
+                                        },
+                                    })
+                                }
+                            />
+                            Allow Credentials
+                        </label>
+                    </>
+                )}
+
+                <button onClick={() => setshow(false)}>Cancel</button>
+                <button onClick={handleSubmit}>Add Route</button>
+            </div>
+        </div>
+    );
+};

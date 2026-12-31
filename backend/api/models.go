@@ -46,3 +46,21 @@ type UpdateDestinationRequest struct {
     Destination models.UpstreamInstance `json:"destination"`
 }
 
+type AddRouteRequest struct {
+    UpstreamID string       `json:"upstream_id"`
+    Route      models.Route `json:"route"`
+}
+
+type GetRouteRequest struct {
+    RouteID string `json:"route_id"`
+}
+
+type DeleteRouteRequest struct {
+    UpstreamID string `json:"upstream_id"`
+    RouteID    string `json:"route_id"`
+}
+
+type UpdateRouteRequest struct {
+    UpstreamID string       `json:"upstream_id"`
+    Route      models.Route `json:"route"`
+}

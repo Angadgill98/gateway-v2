@@ -239,3 +239,133 @@ func UpdateDestination(w http.ResponseWriter, r *http.Request) {
     SendSuccess(w, nil)
 }
 
+func AddRoute(w http.ResponseWriter, r *http.Request) {
+    var req AddRouteRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.UpstreamID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id is required"))
+        return
+    }
+
+    if strings.TrimSpace(req.Route.RouteName) == "" ||
+        strings.TrimSpace(req.Route.Path) == "" ||
+        len(req.Route.Methods) == 0 {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("route name, path and methods are required"))
+        return
+    }
+
+    req.Route.UpstreamID = req.UpstreamID
+
+    route, err := repo.GLOBAL_DB.RouteRepo.CreateRoute(
+        r.Context(),
+        req.UpstreamID,
+        req.Route.RouteName,
+        req.Route.Path,
+        req.Route.Methods,
+        req.Route.Opts,
+    )
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    err = repo.GLOBAL_DB.UpstreamRepo.RegisterRoute(r.Context(), route.UpstreamID, route.RouteID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, route.RouteID)
+}
+
+func GetRoute(w http.ResponseWriter, r *http.Request) {
+    var req GetRouteRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.RouteID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("route_id is required"))
+        return
+    }
+
+    route, err := repo.GLOBAL_DB.RouteRepo.GetRouteByID(r.Context(), req.RouteID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, route)
+}
+
+func DeleteRoute(w http.ResponseWriter, r *http.Request) {
+    var req DeleteRouteRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.UpstreamID == "" || req.RouteID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id and route_id are required"))
+        return
+    }
+
+    err := repo.GLOBAL_DB.RouteRepo.DeleteRoute(r.Context(), req.RouteID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    err = repo.GLOBAL_DB.UpstreamRepo.UnregisterRoute(r.Context(), req.UpstreamID, req.RouteID)
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, nil)
+}
+
+func UpdateRoute(w http.ResponseWriter, r *http.Request) {
+    var req UpdateRouteRequest
+
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        SendError(w, http.StatusBadRequest, err)
+        return
+    }
+
+    if req.UpstreamID == "" || req.Route.RouteID == "" {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("upstream_id and route_id are required"))
+        return
+    }
+
+    if req.Route.UpstreamID != "" && req.Route.UpstreamID != req.UpstreamID {
+        SendError(w, http.StatusBadRequest, fmt.Errorf("route upstream_id does not match"))
+        return
+    }
+
+    req.Route.UpstreamID = req.UpstreamID
+
+    route, err := repo.GLOBAL_DB.RouteRepo.UpdateRoute(
+        r.Context(),
+        req.Route.RouteID,
+        req.UpstreamID,
+        req.Route.RouteName,
+        req.Route.Path,
+        req.Route.Methods,
+        req.Route.Opts,
+    )
+    if err != nil {
+        SendError(w, http.StatusInternalServerError, err)
+        return
+    }
+
+    SendSuccess(w, route)
+}

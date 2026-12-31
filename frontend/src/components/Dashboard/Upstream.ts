@@ -1,5 +1,5 @@
 import { API } from "../../Api/Api";
-import type { UpstreamInstance } from "../../Api/models";
+import type { Route, UpstreamInstance } from "../../Api/models";
 
 
 
@@ -90,3 +90,92 @@ export async function UpdateDestiantion(upstream_id: string, destination: Upstre
         return false;
     }
 }
+
+
+
+export async function AddRoute(upstream_id: string, route: Omit<Route, "route_id" | "upstream_id">): Promise<string | null> {
+    console.log("[AddRoute] Starting API call", { upstream_id, route });
+
+    try {
+        const response = await API.Upstreams.AddRoute(upstream_id, route);
+
+        console.log("[AddRoute] API response:", response);
+
+        if (!response.success || !response.data) {
+            console.error("[AddRoute] Failed:", response.error);
+            return null;
+        }
+
+        console.log("[AddRoute] Route created successfully:", response.data);
+        return response.data;
+
+    } catch (error) {
+        console.error("[AddRoute] Exception:", error);
+        return null;
+    }
+}
+
+export async function GetRoute(route_id: string): Promise<Route | null> {
+    console.log("[GetRoute] Starting API call", { route_id });
+
+    try {
+        const response = await API.Upstreams.GetRoute(route_id);
+
+        console.log("[GetRoute] API response:", response);
+
+        if (!response.success || !response.data) {
+            console.error("[GetRoute] Failed:", response.error);
+            return null;
+        }
+
+        console.log("[GetRoute] Route fetched successfully:", response.data);
+        return response.data;
+
+    } catch (error) {
+        console.error("[GetRoute] Exception:", error);
+        return null;
+    }
+}
+
+export async function DeleteRoute(upstream_id: string, route_id: string): Promise<boolean> {
+    console.log("[DeleteRoute] Starting API call", { upstream_id, route_id });
+
+    try {
+        const response = await API.Upstreams.DeleteRoute(upstream_id, route_id);
+
+        console.log("[DeleteRoute] API response:", response);
+
+        if (!response.success) {
+            console.error("[DeleteRoute] Failed:", response.error);
+            return false;
+        }
+
+        console.log("[DeleteRoute] Route deleted successfully");
+        return true;
+    } catch (error) {
+        console.error("[DeleteRoute] Exception:", error);
+        return false;
+    }
+}
+
+export async function UpdateRoute(upstream_id: string, route: Route): Promise<boolean> {
+    console.log("[UpdateRoute] Starting API call", { upstream_id, route });
+
+    try {
+        const response = await API.Upstreams.UpdateRoute(upstream_id, route);
+
+        console.log("[UpdateRoute] API response:", response);
+
+        if (!response.success || !response.data) {
+            console.error("[UpdateRoute] Failed:", response.error);
+            return false;
+        }
+
+        console.log("[UpdateRoute] Route updated successfully:", response.data);
+        return true;
+    } catch (error) {
+        console.error("[UpdateRoute] Exception:", error);
+        return false;
+    }
+}
+

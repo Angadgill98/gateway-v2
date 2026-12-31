@@ -1,4 +1,4 @@
-import type { GetUpstreamByIDResponse, GetUpstreamsListResponse, Response, UpstreamInstance } from "./models";
+import type { GetUpstreamByIDResponse, GetUpstreamsListResponse, Response, Route, UpstreamInstance } from "./models";
 
 class Api {
   private url: string;
@@ -119,7 +119,65 @@ class Upstreams {
       return await response.json() as Response<null>;
   }
   
+
+
+
+  async AddRoute(upstream_id: string, route: Omit<Route, "route_id" | "upstream_id">): Promise<Response<string>> {
+      const response = await fetch(`${this.url}/creat-route`, {
+          method: "POST",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+              upstream_id,
+              route,
+          }),
+      });
   
+      return await response.json() as Response<string>;
+  }
+
+  async GetRoute(route_id: string): Promise<Response<Route>> {
+      const response = await fetch(`${this.url}/get-route`, {
+          method: "POST",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ route_id }),
+      });
+  
+      return await response.json() as Response<Route>;
+  }
+
+  async DeleteRoute(upstream_id: string, route_id: string): Promise<Response<null>> {
+      const response = await fetch(`${this.url}/delete-route`, {
+          method: "DELETE",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+              upstream_id,
+              route_id,
+          }),
+      });
+  
+      return await response.json() as Response<null>;
+  }
+
+  async UpdateRoute(upstream_id: string, route: Route): Promise<Response<Route>> {
+      const response = await fetch(`${this.url}/update-route`, {
+          method: "PUT",
+          headers: {
+              "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+              upstream_id,
+              route,
+          }),
+      });
+  
+      return await response.json() as Response<Route>;
+  }
 }
 
 

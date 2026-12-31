@@ -68,6 +68,10 @@ func SetupApiRoutes(mux *http.ServeMux){
     Api.HandleFunc("/delete-destination", api.DeleteDestination)
     Api.HandleFunc("/update-destination", api.UpdateDestination)
     
+    Api.HandleFunc("/creat-route",api.AddRoute)
+    Api.HandleFunc("/get-route", api.GetRoute)
+    Api.HandleFunc("/delete-route", api.DeleteRoute)
+    Api.HandleFunc("/update-route", api.UpdateRoute)
     
     
     
