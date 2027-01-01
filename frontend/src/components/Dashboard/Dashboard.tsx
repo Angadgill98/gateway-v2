@@ -104,24 +104,135 @@ const InstancesTempalte = memo(({ upstream_id, instances_ids }: {upstream_id: st
   );
 });
 
-const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,setshow: React.Dispatch<React.SetStateAction<boolean>>}) => {
-  let [instance, setInstance] = useState<UpstreamInstance>({
-    id:"tempid",
+// const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,setshow: React.Dispatch<React.SetStateAction<boolean>>}) => {
+//   let [instance, setInstance] = useState<UpstreamInstance>({
+//     id:"tempid",
+//     url: "",
+//     weight: 1,
+//     upstream_id,
+//     healthy: true,
+//     active:false,
+//     health_check_route: "",
+//     health_check_interval: 30,
+//   });
+//   let update_selected_store = useGlobalStore(
+//     (state) => state.update_selected_store,
+//   );
+//   let get_selected_upstream = useGlobalStore(
+//     (state) => state.get_selected_upstream,
+//   );
+
+  
+//   let handleSubmit = async () => {
+//     if (
+//       !instance.url.trim() ||
+//       !instance.health_check_route.trim() ||
+//       instance.weight <= 0 ||
+//       instance.health_check_interval <= 0
+//     ) {
+//       console.log("Please fill all required fields with valid values");
+//       return;
+//     }
+
+//     const result = await AddDestination(upstream_id, instance);
+
+//     if (!result) {
+//       console.log("Failed to add destination");
+//       return;
+//     }
+
+//     let upstream = get_selected_upstream();
+//     if (upstream === null) {
+//       console.log("No upstream selected");
+//       return;
+//     }
+//     update_selected_store({
+//       ...upstream,
+//       destination_ids: [...upstream.destination_ids, result.id],
+//     });
+
+//     setshow(false);
+//     console.log("Destination added:", result);
+//   };
+  
+//   return (
+//     <div className="modal-overlay">
+//       <div className="modal">
+//         <h2>Add destination</h2>
+
+//         <input
+//           placeholder="Destination URL"
+//           value={instance.url}
+//           onChange={(e) => setInstance({ ...instance, url: e.target.value })}
+//         />
+
+//         <input
+//           type="number"
+//           placeholder="Weight"
+//           value={instance.weight}
+//           onChange={(e) =>
+//             setInstance({ ...instance, weight: Number(e.target.value) })
+//           }
+//         />
+
+//         <input
+//           placeholder="Health check route"
+//           value={instance.health_check_route}
+//           onChange={(e) =>
+//             setInstance({ ...instance, health_check_route: e.target.value })
+//           }
+//         />
+
+//         <input
+//           type="number"
+//           placeholder="Health check interval (seconds)"
+//           value={instance.health_check_interval}
+//           onChange={(e) =>
+//             setInstance({
+//               ...instance,
+//               health_check_interval: Number(e.target.value),
+//             })
+//           }
+//         />
+
+//         <label>
+//           <input
+//             type="checkbox"
+//             checked={instance.healthy}
+//             onChange={(e) =>
+//               setInstance({ ...instance, healthy: e.target.checked })
+//             }
+//           />
+//           Healthy
+//         </label>
+
+//         <button onClick={handleSubmit}>Add</button>
+//       </div>
+//     </div>
+//   );
+// };
+
+const AddDestinationModal = ({ upstream_id, setshow }: { upstream_id: string; setshow: React.Dispatch<React.SetStateAction<boolean>> }) => {
+  const [instance, setInstance] = useState<UpstreamInstance>({
+    id: "tempid",
+    upstream_id,
     url: "",
     weight: 1,
     healthy: true,
+    active: false,
     health_check_route: "",
     health_check_interval: 30,
   });
-  let update_selected_store = useGlobalStore(
+
+  const update_selected_store = useGlobalStore(
     (state) => state.update_selected_store,
   );
-  let get_selected_upstream = useGlobalStore(
+
+  const get_selected_upstream = useGlobalStore(
     (state) => state.get_selected_upstream,
   );
 
-  
-  let handleSubmit = async () => {
+  const handleSubmit = async () => {
     if (
       !instance.url.trim() ||
       !instance.health_check_route.trim() ||
@@ -139,11 +250,13 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
       return;
     }
 
-    let upstream = get_selected_upstream();
+    const upstream = get_selected_upstream();
+
     if (upstream === null) {
       console.log("No upstream selected");
       return;
     }
+
     update_selected_store({
       ...upstream,
       destination_ids: [...upstream.destination_ids, result.id],
@@ -152,7 +265,7 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
     setshow(false);
     console.log("Destination added:", result);
   };
-  
+
   return (
     <div className="modal-overlay">
       <div className="modal">
@@ -161,7 +274,9 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
         <input
           placeholder="Destination URL"
           value={instance.url}
-          onChange={(e) => setInstance({ ...instance, url: e.target.value })}
+          onChange={(e) =>
+            setInstance({ ...instance, url: e.target.value })
+          }
         />
 
         <input
@@ -169,7 +284,10 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
           placeholder="Weight"
           value={instance.weight}
           onChange={(e) =>
-            setInstance({ ...instance, weight: Number(e.target.value) })
+            setInstance({
+              ...instance,
+              weight: Number(e.target.value),
+            })
           }
         />
 
@@ -177,7 +295,10 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
           placeholder="Health check route"
           value={instance.health_check_route}
           onChange={(e) =>
-            setInstance({ ...instance, health_check_route: e.target.value })
+            setInstance({
+              ...instance,
+              health_check_route: e.target.value,
+            })
           }
         />
 
@@ -196,12 +317,15 @@ const AddDestinationModal = ({ upstream_id,setshow }: { upstream_id: string,sets
         <label>
           <input
             type="checkbox"
-            checked={instance.healthy}
+            checked={instance.active}
             onChange={(e) =>
-              setInstance({ ...instance, healthy: e.target.checked })
+              setInstance({
+                ...instance,
+                active: e.target.checked,
+              })
             }
           />
-          Healthy
+          Active
         </label>
 
         <button onClick={handleSubmit}>Add</button>

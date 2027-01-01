@@ -1,3 +1,4 @@
+
 export interface GetUpstreamsListResponse {
     id: string;
     name: string;
@@ -24,9 +25,11 @@ export interface Upstream {
 
 export interface UpstreamInstance {
     id: string;
+    upstream_id: string;
     url: string;
     weight: number;
     healthy: boolean;
+    active: boolean;
     health_check_route: string;
     health_check_interval: number;
 }
@@ -99,7 +102,10 @@ export interface ReqInfo {
     method: string;
     query: Record<string, string[]>;
     headers: Record<string, string>;
+    body?: ReadableStream<Uint8Array> | null;
 }
+
+// Destination requests
 
 export interface GetDestinationByIDRequest {
     destination_id: string;
@@ -127,4 +133,3 @@ export interface DeleteDestinationRequest {
     upstream_id: string;
     destination_id: string;
 }
-
