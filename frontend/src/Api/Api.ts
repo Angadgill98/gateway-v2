@@ -3,6 +3,7 @@ import type {
     GetUpstreamsListResponse,
     Response,
     Route,
+    RuntimeEvent,
     UpstreamInstance,
 } from "./models";
 
@@ -174,6 +175,20 @@ class Upstreams {
 
         return await response.json() as Response<Route>;
     }
+
+    //events
+    async SendEvent(event: RuntimeEvent): Promise<Response<string>> {
+        const response = await fetch(`${this.url}/send_event`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(event),
+        });
+    
+        return await response.json() as Response<string>;
+    }
+  
 }
 
 export const API = new Api("http://localhost:8080");

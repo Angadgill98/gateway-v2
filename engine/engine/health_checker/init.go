@@ -2,6 +2,7 @@ package healthchecker
 
 import (
 	"context"
+	"engine/engine/c_error"
 	"engine/engine/repo"
 	"engine/models"
 	"fmt"
@@ -35,26 +36,24 @@ var HEALTH_MANAGER = &HealthManager{
     Queue:    make(chan []string, 1000),
 }
 
-func (hm *HealthManager) Check(upstreamID string, destination *models.UpstreamInstance) (bool, error) {
+func (hm *HealthManager) Check(upstreamID string, destination string) (bool, error) {
     hm.Mutex.RLock()
     upstreamHealth, exists := hm.Health[upstreamID]
     hm.Mutex.RUnlock()
 
-    if exists {
-        upstreamHealth.Mutex.RLock()
-        healthy, destinationExists := upstreamHealth.Destinations[destination.ID]
-        upstreamHealth.Mutex.RUnlock()
-
-        if destinationExists {
-            return healthy, nil
-        }
+    if !exists {
+        return false, c_error.ErrUpstreamNotFound
     }
 
-    hm.Set(upstreamID, destination.ID, destination.Healthy)
+    upstreamHealth.Mutex.RLock()
+    healthy, destinationExists := upstreamHealth.Destinations[destination]
+    upstreamHealth.Mutex.RUnlock()
 
-    go StartHealthCheck(upstreamID, destination)
+    if !destinationExists {
+        return false, c_error.ErrDestinationNotFound
+    }
 
-    return destination.Healthy, nil
+    return healthy, nil
 }
 
 func (hm *HealthManager) Set(upstreamID string, destinationID string, healthy bool) {
@@ -73,58 +72,6 @@ func (hm *HealthManager) Set(upstreamID string, destinationID string, healthy bo
     upstreamHealth.Mutex.Lock()
     upstreamHealth.Destinations[destinationID] = healthy
     upstreamHealth.Mutex.Unlock()
-}
-
-func StartHealthCheck(upstreamID string, upstreamInstance *models.UpstreamInstance) {
-    ctx, cancel := context.WithCancel(context.Background())
-
-    HEALTH_MANAGER.Mutex.Lock()
-    
-    if previousCancel, exists := HEALTH_MANAGER.Routines[upstreamInstance.ID]; exists {
-        previousCancel()
-    }
-    
-    HEALTH_MANAGER.Routines[upstreamInstance.ID] = cancel
-    
-    HEALTH_MANAGER.Mutex.Unlock()
-
-    interval := time.Duration(upstreamInstance.HealthCheckInterval) * time.Second
-    if interval <= 0 {
-        interval = 10 * time.Second
-    }
-
-    client := &http.Client{Timeout: 3 * time.Second}
-    ticker := time.NewTicker(interval)
-    defer ticker.Stop()
-
-    failureCount := 0
-
-    for {
-        target, err := url.JoinPath(upstreamInstance.URL, upstreamInstance.HealthCheckRoute)
-        healthy := false
-
-        if err == nil {
-            resp, err := client.Get(target)
-            if err == nil {
-                healthy = resp.StatusCode >= 200 && resp.StatusCode < 300
-                resp.Body.Close()
-            }
-        }
-
-        if healthy {
-            failureCount = 0
-        } else {
-            failureCount++
-        }
-
-        HEALTH_MANAGER.Set(upstreamID, upstreamInstance.ID, healthy)
-
-        select {
-        case <-ctx.Done():
-            return
-        case <-ticker.C:
-        }
-    }
 }
 
 func (hm *HealthManager) Init() error {
@@ -190,11 +137,94 @@ func (hm *HealthManager) Init() error {
 
         for upstreamID, instances := range result.Destinations {
             for _, dest := range instances {
-                hm.Check(upstreamID, dest)
+                hm.AddDestination(upstreamID, dest)
             }
         }
     }
 
     return nil
 }
+
+func (hm *HealthManager)AddDestination(upstreamID string, upstreamInstance *models.UpstreamInstance) {
+    ctx, cancel := context.WithCancel(context.Background())
+
+    HEALTH_MANAGER.Mutex.Lock()
+    
+    if previousCancel, exists := HEALTH_MANAGER.Routines[upstreamInstance.ID]; exists {
+        previousCancel()
+    }
+    
+    HEALTH_MANAGER.Routines[upstreamInstance.ID] = cancel
+    
+    HEALTH_MANAGER.Mutex.Unlock()
+
+    interval := time.Duration(upstreamInstance.HealthCheckInterval) * time.Second
+    if interval <= 0 {
+        interval = 10 * time.Second
+    }
+
+    client := &http.Client{Timeout: 3 * time.Second}
+    ticker := time.NewTicker(interval)
+    defer ticker.Stop()
+
+    failureCount := 0
+
+    for {
+        target, err := url.JoinPath(upstreamInstance.URL, upstreamInstance.HealthCheckRoute)
+        healthy := false
+
+        if err == nil {
+            resp, err := client.Get(target)
+            if err == nil {
+                healthy = resp.StatusCode >= 200 && resp.StatusCode < 300
+                resp.Body.Close()
+            }
+        }
+
+        if healthy {
+            failureCount = 0
+        } else {
+            failureCount++
+        }
+
+        HEALTH_MANAGER.Set(upstreamID, upstreamInstance.ID, healthy)
+
+        select {
+        case <-ctx.Done():
+            return
+        case <-ticker.C:
+        }
+    }
+}
+
+func (hm *HealthManager)RemoveDestination(upstream_id string, instance_id string) {
+    HEALTH_MANAGER.Mutex.RLock()
+    upstreamHealth, exists := HEALTH_MANAGER.Health[upstream_id]
+    HEALTH_MANAGER.Mutex.RUnlock()
+
+    if !exists {
+        return
+    }
+
+    upstreamHealth.Mutex.Lock()
+    delete(upstreamHealth.Destinations, instance_id)
+    upstreamHealth.Mutex.Unlock()
+
+    CancelRoutine(instance_id)
+}
+
+func CancelRoutine(instance_id string) {
+    HEALTH_MANAGER.Mutex.Lock()
+    cancel, exists := HEALTH_MANAGER.Routines[instance_id]
+    if exists {
+        delete(HEALTH_MANAGER.Routines, instance_id)
+    }
+    HEALTH_MANAGER.Mutex.Unlock()
+
+    if exists {
+        cancel()
+    }
+}
+
+
 

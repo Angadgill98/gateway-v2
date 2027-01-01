@@ -1,12 +1,14 @@
 package api
 
 import (
+	"backend/engine"
 	"backend/repo"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"strings"
-
 )
 type APIResponse struct {
     Success bool        `json:"success"`
@@ -431,4 +433,32 @@ func UpdateRoute(w http.ResponseWriter, r *http.Request) {
     }
 
     SendSuccess(w, route)
+}
+
+
+
+
+
+func SendEvent(w http.ResponseWriter, r *http.Request) {
+    if engine.GLOBAL_ENGINE == nil {
+        http.Error(w, "Engine not initialized", http.StatusInternalServerError)
+        return
+    }
+
+    target, err :=url.Parse(engine.GLOBAL_ENGINE.URL)
+    if err != nil {
+        http.Error(w, "Invalid engine URL", http.StatusInternalServerError)
+        return
+    }
+
+    proxy := httputil.NewSingleHostReverseProxy(target)
+
+    originalDirector := proxy.Director
+    proxy.Director = func(req *http.Request) {
+        originalDirector(req)
+        req.URL.Path = "/send-event"
+        req.Host = target.Host
+    }
+
+    proxy.ServeHTTP(w, r)
 }

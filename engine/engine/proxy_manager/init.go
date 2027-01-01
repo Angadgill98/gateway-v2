@@ -95,3 +95,10 @@ func (pm *ProxyManager) GetReverseProxy(destination *models.UpstreamInstance) (*
 
     return proxy, nil
 }
+
+func (pm *ProxyManager) RemoveReverseProxy(destination_id string) {
+	pm.Mutex.Lock()
+	defer pm.Mutex.Unlock()
+
+	delete(pm.Proxies, destination_id)
+}

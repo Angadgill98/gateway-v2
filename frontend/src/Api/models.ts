@@ -133,3 +133,49 @@ export interface DeleteDestinationRequest {
     upstream_id: string;
     destination_id: string;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export type EventType = "created" | "updated" | "deleted";
+
+export type EventCategory = "destination";
+
+export interface RuntimeEvent {
+    category: EventCategory;
+    destination_event?: DestinationEvent;
+}
+
+export interface DestinationEvent {
+    type: EventType;
+    create_event?: DestinationCreateEvent;
+    update_event?: DestinationUpdateEvent;
+    delete_event?: DestinationDeleteEvent;
+}
+
+export interface DestinationCreateEvent {
+    destination_id: string;
+}
+
+export interface DestinationUpdateEvent {
+    old: UpstreamInstance;
+    new: UpstreamInstance;
+}
+
+export interface DestinationDeleteEvent {
+    destination_id: string;
+    upstream_id: string;
+}

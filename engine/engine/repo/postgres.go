@@ -262,3 +262,31 @@ func (repo *DestinationRepo) CountActiveHealthyDestinations(ctx context.Context)
 }
 
 
+
+
+func (repo *DestinationRepo) GetDestinationByID(ctx context.Context, destinationID string) (*models.UpstreamInstance, error) {
+    query := `
+        SELECT id, upstream_id, url, weight, healthy, active, health_check_route, health_check_interval
+        FROM destinations
+        WHERE id = $1
+    `
+
+    var destination models.UpstreamInstance
+
+    err := repo.Pool.QueryRow(ctx, query, destinationID).Scan(
+        &destination.ID,
+        &destination.UpstreamID,
+        &destination.URL,
+        &destination.Weight,
+        &destination.Healthy,
+        &destination.Active,
+        &destination.HealthCheckRoute,
+        &destination.HealthCheckInterval,
+    )
+
+    if err != nil {
+        return nil, fmt.Errorf("failed to get destination: %w", err)
+    }
+
+    return &destination, nil
+}

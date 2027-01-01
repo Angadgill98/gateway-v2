@@ -1,0 +1,12 @@
+Destination events:
+1. DestinationCreated
+2. DestinationUpdated
+   - URL changed
+   - Weight changed
+   - Active status changed
+   - Health check route changed
+   - Health check interval changed
+3. DestinationDeleted
+
+
+

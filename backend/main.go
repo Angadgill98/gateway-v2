@@ -2,11 +2,13 @@ package main
 
 import (
 	"backend/api"
+	"backend/engine"
 	"backend/repo"
 	"log"
 	"net/http"
-	"os"
-	"strconv"
+
+	// "os"
+	// "strconv"
 
 	"github.com/joho/godotenv"
 )
@@ -20,15 +22,20 @@ func main(){
 	if err := repo.InitDB(); err != nil {
     	log.Fatal(err)
 	}
-	redisAddr := os.Getenv("REDIS_HOST") + ":" + os.Getenv("REDIS_PORT")
-	redisPassword := os.Getenv("REDIS_PASSWORD")
-	
-	redisDB, err := strconv.Atoi(os.Getenv("REDIS_DB"))
-	if err != nil {
-    log.Fatal("Invalid REDIS_DB:", err)
+
+	err=engine.ConnectToEngine()
+	if err!=nil{
+		log.Fatal(err)
 	}
+	// redisAddr := os.Getenv("REDIS_HOST") + ":" + os.Getenv("REDIS_PORT")
+	// redisPassword := os.Getenv("REDIS_PASSWORD")
 	
-	repo.InitRedis(redisAddr, redisPassword, redisDB)
+	// redisDB, err := strconv.Atoi(os.Getenv("REDIS_DB"))
+	// if err != nil {
+ //    log.Fatal("Invalid REDIS_DB:", err)
+	// }
+	
+	// repo.InitRedis(redisAddr, redisPassword, redisDB)
 
 	log.Println("Server starting on :8080")
 	
@@ -64,19 +71,29 @@ func SetupApiRoutes(mux *http.ServeMux){
     Api.HandleFunc("/create-upstream", api.CreateUpstream)
     Api.HandleFunc("/delete-upstream", api.DeleteUpstream)
     Api.HandleFunc("/update-upstream-strat", api.UpdateUpstreamStrat)
+
+    Api.HandleFunc("/get-all-destinations",api.GetAllDestinations)
     Api.HandleFunc("/add-destination", api.AddDestination)
     Api.HandleFunc("/delete-destination", api.DeleteDestination)
     Api.HandleFunc("/update-destination", api.UpdateDestination)
     
-    Api.HandleFunc("/creat-route",api.AddRoute)
+    Api.HandleFunc("/create-route",api.AddRoute)
     Api.HandleFunc("/get-route", api.GetRoute)
     Api.HandleFunc("/delete-route", api.DeleteRoute)
     Api.HandleFunc("/update-route", api.UpdateRoute)
     
     
+    SetUpEngineRoutes(Api)
     
     
 	mux.Handle("/api/",http.StripPrefix("/api", Api))
+}
+
+func SetUpEngineRoutes(mux *http.ServeMux){
+
+	mux.HandleFunc("/send_event",api.SendEvent)
+
+
 }
 
 func CORSMiddleware(next http.Handler) http.Handler {

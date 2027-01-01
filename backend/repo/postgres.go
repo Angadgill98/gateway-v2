@@ -191,22 +191,27 @@ func (repo *UpstreamRepo) RegisterRoute(ctx context.Context, upstreamID string, 
 
 func (repo *UpstreamRepo) GetUpstreamByID(ctx context.Context, id string) (*models.Upstream, error) {
     query := `
-        SELECT id, name, routes, load_balancing
+        SELECT id, name, destinations, routes, load_balancing
         FROM upstreams
         WHERE id = $1
     `
 
     upstream := &models.Upstream{}
-    var routesJSON, loadBalancingJSON []byte
+    var destinationsJSON, routesJSON, loadBalancingJSON []byte
 
     err := repo.Pool.QueryRow(ctx, query, id).Scan(
         &upstream.ID,
         &upstream.Name,
+        &destinationsJSON,
         &routesJSON,
         &loadBalancingJSON,
     )
     if err != nil {
         return nil, fmt.Errorf("failed to get upstream by ID: %w", err)
+    }
+
+    if err := json.Unmarshal(destinationsJSON, &upstream.DestinationIDs); err != nil {
+        return nil, fmt.Errorf("failed to unmarshal destinations: %w", err)
     }
 
     if err := json.Unmarshal(routesJSON, &upstream.RouteIDs); err != nil {
@@ -222,22 +227,27 @@ func (repo *UpstreamRepo) GetUpstreamByID(ctx context.Context, id string) (*mode
 
 func (repo *UpstreamRepo) GetUpstreamByName(ctx context.Context, name string) (*models.Upstream, error) {
     query := `
-        SELECT id, name, routes, load_balancing
+        SELECT id, name, destinations, routes, load_balancing
         FROM upstreams
         WHERE name = $1
     `
 
     upstream := &models.Upstream{}
-    var routesJSON, loadBalancingJSON []byte
+    var destinationsJSON, routesJSON, loadBalancingJSON []byte
 
     err := repo.Pool.QueryRow(ctx, query, name).Scan(
         &upstream.ID,
         &upstream.Name,
+        &destinationsJSON,
         &routesJSON,
         &loadBalancingJSON,
     )
     if err != nil {
         return nil, fmt.Errorf("failed to get upstream by name: %w", err)
+    }
+
+    if err := json.Unmarshal(destinationsJSON, &upstream.DestinationIDs); err != nil {
+        return nil, fmt.Errorf("failed to unmarshal destinations: %w", err)
     }
 
     if err := json.Unmarshal(routesJSON, &upstream.RouteIDs); err != nil {
@@ -253,7 +263,7 @@ func (repo *UpstreamRepo) GetUpstreamByName(ctx context.Context, name string) (*
 
 func (repo *UpstreamRepo) GetAllUpstreams(ctx context.Context) ([]models.Upstream, error) {
     query := `
-        SELECT id, name, routes, load_balancing
+        SELECT id, name, destinations, routes, load_balancing
         FROM upstreams
     `
 
@@ -267,15 +277,20 @@ func (repo *UpstreamRepo) GetAllUpstreams(ctx context.Context) ([]models.Upstrea
 
     for rows.Next() {
         var upstream models.Upstream
-        var routesJSON, loadBalancingJSON []byte
+        var destinationsJSON, routesJSON, loadBalancingJSON []byte
 
         if err := rows.Scan(
             &upstream.ID,
             &upstream.Name,
+            &destinationsJSON,
             &routesJSON,
             &loadBalancingJSON,
         ); err != nil {
             return nil, fmt.Errorf("failed to scan upstream: %w", err)
+        }
+
+        if err := json.Unmarshal(destinationsJSON, &upstream.DestinationIDs); err != nil {
+            return nil, fmt.Errorf("failed to unmarshal destinations: %w", err)
         }
 
         if err := json.Unmarshal(routesJSON, &upstream.RouteIDs); err != nil {
@@ -295,6 +310,7 @@ func (repo *UpstreamRepo) GetAllUpstreams(ctx context.Context) ([]models.Upstrea
 
     return upstreams, nil
 }
+
 
 func (repo *UpstreamRepo) RegisterDestination(ctx context.Context, upstreamID string, destinationID string) error {
     query := `

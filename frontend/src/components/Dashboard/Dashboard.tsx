@@ -1,7 +1,8 @@
 import React, { memo, useEffect, useState } from "react";
 import { useGlobalStore } from "../../store/global";
-import { AddDestination, AddRoute, ChangeStartegy, DeleteDestination, DeleteRoute, FetchDestinations, GetRoute, UpdateDestiantion, UpdateRoute } from "./Upstream";
+import { AddDestination, AddRoute, ChangeStartegy, CreateDestinationEvent, DeleteDestination, DeleteRoute, FetchDestinations, GetRoute, SendRuntimeEvent, UpdateDestiantion, UpdateRoute } from "./Upstream";
 import type { LoadBalancingOptions, Route, UpstreamInstance } from "../../Api/models";
+import { API } from "../../Api/Api";
 
 export const Dashboard = () => {
   let upstream = useGlobalStore((state) => state.selected_upstream);
@@ -81,7 +82,7 @@ const InstancesTempalte = memo(({ upstream_id, instances_ids }: {upstream_id: st
         }
     };
     temp()
-  },[])
+  },[upstream_id, instances_ids])
 
   let handleAddDest = () => {
     console.log("asd")
@@ -261,9 +262,20 @@ const AddDestinationModal = ({ upstream_id, setshow }: { upstream_id: string; se
       ...upstream,
       destination_ids: [...upstream.destination_ids, result.id],
     });
-
-    setshow(false);
     console.log("Destination added:", result);
+
+
+    
+    const event = CreateDestinationEvent(result.id);
+    const success = await SendRuntimeEvent(event);
+    
+    if (!success) {
+        console.error("Failed to send destination creation event");
+        return;
+    }
+
+    
+    setshow(false);
   };
 
   return (

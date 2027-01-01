@@ -1,5 +1,5 @@
 import { API } from "../../Api/Api";
-import type { Route, UpstreamInstance } from "../../Api/models";
+import type { DestinationCreateEvent, DestinationDeleteEvent, DestinationEvent, DestinationUpdateEvent, EventType, Route, RuntimeEvent, UpstreamInstance } from "../../Api/models";
 
 export async function ChangeStartegy(upstream_id: string, new_strat: string): Promise<boolean> {
     console.log("[ChangeStartegy] Starting API call", { upstream_id, new_strat });
@@ -228,6 +228,83 @@ export async function UpdateRoute(upstream_id: string, route: Route): Promise<bo
         return true;
     } catch (error) {
         console.error("[UpdateRoute] Exception:", error);
+        return false;
+    }
+}
+
+export function CreateDestinationEvent(destination_id: string): RuntimeEvent {
+    const createEvent: DestinationCreateEvent = {
+        destination_id: destination_id,
+    };
+
+    const destinationEvent: DestinationEvent = {
+        type: "created",
+        create_event: createEvent,
+    };
+
+    const runtimeEvent: RuntimeEvent = {
+        category: "destination",
+        destination_event: destinationEvent,
+    };
+
+    return runtimeEvent;
+}
+
+export function DeleteDestinationEvent(destination_id: string, upstream_id: string): RuntimeEvent {
+    const deleteEvent: DestinationDeleteEvent = {
+        destination_id,
+        upstream_id,
+    };
+
+    const destinationEvent: DestinationEvent = {
+        type: "deleted",
+        delete_event: deleteEvent,
+    };
+
+    const runtimeEvent: RuntimeEvent = {
+        category: "destination",
+        destination_event: destinationEvent,
+    };
+
+    return runtimeEvent;
+}
+
+export function UpdateDestinationEvent(oldInstance: UpstreamInstance, newInstance: UpstreamInstance): RuntimeEvent {
+    const updateEvent: DestinationUpdateEvent = {
+        old: oldInstance,
+        new: newInstance,
+    };
+
+    const destinationEvent: DestinationEvent = {
+        type: "updated",
+        update_event: updateEvent,
+    };
+
+    const runtimeEvent: RuntimeEvent = {
+        category: "destination",
+        destination_event: destinationEvent,
+    };
+
+    return runtimeEvent;
+}
+
+export async function SendRuntimeEvent(event: RuntimeEvent): Promise<boolean> {
+    console.log("[SendRuntimeEvent] Starting API call", { event });
+
+    try {
+        const response = await API.Upstreams.SendEvent(event);
+
+        console.log("[SendRuntimeEvent] API response:", response);
+
+        if (!response.success) {
+            console.error("[SendRuntimeEvent] Failed:", response.error);
+            return false;
+        }
+
+        console.log("[SendRuntimeEvent] Event sent successfully");
+        return true;
+    } catch (error) {
+        console.error("[SendRuntimeEvent] Exception:", error);
         return false;
     }
 }
