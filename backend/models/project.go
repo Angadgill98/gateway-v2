@@ -18,6 +18,7 @@ type Upstream struct {
 
 type UpstreamInstance struct {
     ID                  string `json:"id"`
+    UpstreamID          string `json:"upstream_id"`
     URL                 string `json:"url"`
     Weight              int    `json:"weight"`
     Healthy             bool   `json:"healthy"`

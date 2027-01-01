@@ -597,6 +597,7 @@ func (repo *DestinationRepo) CreateDestination(ctx context.Context, upstreamID s
         return nil, fmt.Errorf("failed to create destination: %w", err)
     }
 
+    destination.UpstreamID = upstreamID
     return &destination, nil
 }
 
@@ -633,6 +634,7 @@ func (repo *DestinationRepo) UpdateDestination(ctx context.Context, upstreamID s
         return nil, fmt.Errorf("destination not found")
     }
 
+    destination.UpstreamID = upstreamID
     return &destination, nil
 }
 
@@ -670,7 +672,7 @@ func (repo *DestinationRepo) DeleteDestinationsByUpstreamID(ctx context.Context,
 
 func (repo *DestinationRepo) GetDestinationsByUpstreamID(ctx context.Context, upstreamID string) ([]models.UpstreamInstance, error) {
     query := `
-        SELECT id, url, weight, healthy, active, health_check_route, health_check_interval
+        SELECT id, upstream_id, url, weight, healthy, active, health_check_route, health_check_interval
         FROM destinations
         WHERE upstream_id = $1
     `
@@ -688,6 +690,7 @@ func (repo *DestinationRepo) GetDestinationsByUpstreamID(ctx context.Context, up
 
         err := rows.Scan(
             &destination.ID,
+            &destination.UpstreamID,
             &destination.URL,
             &destination.Weight,
             &destination.Healthy,
@@ -711,7 +714,7 @@ func (repo *DestinationRepo) GetDestinationsByUpstreamID(ctx context.Context, up
 
 func (repo *DestinationRepo) GetDestinationByID(ctx context.Context, destinationID string) (*models.UpstreamInstance, error) {
     query := `
-        SELECT id, url, weight, healthy, active, health_check_route, health_check_interval
+        SELECT id, upstream_id, url, weight, healthy, active, health_check_route, health_check_interval
         FROM destinations
         WHERE id = $1
     `
@@ -720,6 +723,7 @@ func (repo *DestinationRepo) GetDestinationByID(ctx context.Context, destination
 
     err := repo.Pool.QueryRow(ctx, query, destinationID).Scan(
         &destination.ID,
+        &destination.UpstreamID,
         &destination.URL,
         &destination.Weight,
         &destination.Healthy,

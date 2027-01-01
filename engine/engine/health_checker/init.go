@@ -1,62 +1,78 @@
 package healthchecker
 
-
 import (
-	"engine/models"
 	"context"
+	"engine/engine/repo"
+	"engine/models"
+	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"strconv"
 	"sync"
 	"time"
 )
 
-type HealthManager  struct {
-    Mutex  sync.RWMutex
-    Health map[string]map[string]bool //upstream id ,instace id, healthstatus
-    Routines map[string]context.CancelFunc //instance id , routine ctx 
+type UpstreamHealth struct {
+    Mutex       sync.RWMutex
+    Destinations map[string]bool
+}
+
+type HealthManager struct {
+    Mutex    sync.RWMutex
+    Health   map[string]*UpstreamHealth
+    Routines map[string]context.CancelFunc
+    Queue    chan []string
+}
+
+type HealthCheckTask struct {
+    InstanceID string
 }
 
 var HEALTH_MANAGER = &HealthManager{
-	Mutex:    sync.RWMutex{},
-    Health:   make(map[string]map[string]bool),
+    Health:   make(map[string]*UpstreamHealth),
     Routines: make(map[string]context.CancelFunc),
+    Queue:    make(chan []string, 1000),
 }
 
 func (hm *HealthManager) Check(upstreamID string, destination *models.UpstreamInstance) (bool, error) {
     hm.Mutex.RLock()
-    destinations, exists := hm.Health[upstreamID]
+    upstreamHealth, exists := hm.Health[upstreamID]
+    hm.Mutex.RUnlock()
 
     if exists {
-        healthy, destinationExists := destinations[destination.ID]
-        hm.Mutex.RUnlock()
+        upstreamHealth.Mutex.RLock()
+        healthy, destinationExists := upstreamHealth.Destinations[destination.ID]
+        upstreamHealth.Mutex.RUnlock()
 
         if destinationExists {
             return healthy, nil
         }
-    } else {
-        hm.Mutex.RUnlock()
     }
 
     hm.Set(upstreamID, destination.ID, destination.Healthy)
 
     go StartHealthCheck(upstreamID, destination)
 
-    return false, nil
+    return destination.Healthy, nil
 }
 
 func (hm *HealthManager) Set(upstreamID string, destinationID string, healthy bool) {
     hm.Mutex.Lock()
-    defer hm.Mutex.Unlock()
 
-    if hm.Health == nil {
-        hm.Health = make(map[string]map[string]bool)
+    upstreamHealth, exists := hm.Health[upstreamID]
+    if !exists {
+        upstreamHealth = &UpstreamHealth{
+            Destinations: make(map[string]bool),
+        }
+        hm.Health[upstreamID] = upstreamHealth
     }
 
-    if hm.Health[upstreamID] == nil {
-        hm.Health[upstreamID] = make(map[string]bool)
-    }
+    hm.Mutex.Unlock()
 
-    hm.Health[upstreamID][destinationID] = healthy
+    upstreamHealth.Mutex.Lock()
+    upstreamHealth.Destinations[destinationID] = healthy
+    upstreamHealth.Mutex.Unlock()
 }
 
 func StartHealthCheck(upstreamID string, upstreamInstance *models.UpstreamInstance) {
@@ -110,3 +126,75 @@ func StartHealthCheck(upstreamID string, upstreamInstance *models.UpstreamInstan
         }
     }
 }
+
+func (hm *HealthManager) Init() error {
+    routines := 10
+
+    if value := os.Getenv("HEALTH_MANAGER_ROUTINES"); value != "" {
+        count, err := strconv.Atoi(value)
+        if err != nil || count <= 0 {
+            return fmt.Errorf("invalid HEALTH_MANAGER_ROUTINES value")
+        }
+        routines = count
+    }
+
+    count, err := repo.GLOBAL_DB.DestinationRepo.CountAllDestinations(context.Background())
+    if err != nil {
+        return err
+    }
+
+    if count == 0 {
+        return nil
+    }
+
+    batchItems := (count + routines - 1) / routines
+
+    var wg sync.WaitGroup
+
+    type BatchResult struct {
+        Destinations map[string][]*models.UpstreamInstance
+        Err          error
+    }
+
+    results := make([]BatchResult, routines)
+
+    for i := 0; i < routines; i++ {
+        offset := i * batchItems
+
+        if offset >= count {
+            break
+        }
+
+        wg.Add(1)
+
+        go func(index, offset int) {
+            defer wg.Done()
+
+            batch, err := repo.GLOBAL_DB.DestinationRepo.GetAllDestinations(
+                context.Background(), batchItems, offset,
+            )
+
+            results[index] = BatchResult{
+                Destinations: batch,
+                Err:          err,
+            }
+        }(i, offset)
+    }
+
+    wg.Wait()
+
+    for _, result := range results {
+        if result.Err != nil {
+            return fmt.Errorf("failed to get destinations: %w", result.Err)
+        }
+
+        for upstreamID, instances := range result.Destinations {
+            for _, dest := range instances {
+                hm.Check(upstreamID, dest)
+            }
+        }
+    }
+
+    return nil
+}
+

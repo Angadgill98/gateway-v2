@@ -1,8 +1,12 @@
 package destinationmanager
 
 import (
+	"context"
+	"engine/engine/repo"
 	"engine/models"
 	"fmt"
+	"os"
+	"strconv"
 	"sync"
 )
 
@@ -46,25 +50,40 @@ func (dm *DestinationManager) GetStartInfo(upstreamID string) (*StrategyInfo, er
     return strategyInfo, nil
 }
 
-//can implemnt this tah first write lock on the map to save dummy StartInfo
-// then unlcokad ntehtehn anoteh write lock teh start info itlsef this makes it so that if 2 cononcurernt 2 req comes one get s write lockad n teh other
-// will then wait for the other to instialize the the dummy state
 func (dm *DestinationManager) SetStartInfo(upstreamID string, algorithm string, destinations []*models.UpstreamInstance) error {
+    dm.Mutex.Lock()
+
+    strategyInfo, exists := dm.Destinations[upstreamID]
+    if !exists {
+        strategyInfo = &StrategyInfo{}
+        dm.Destinations[upstreamID] = strategyInfo
+    }
+
+    dm.Mutex.Unlock()
+
+    strategyInfo.Mutex.Lock()
+    defer strategyInfo.Mutex.Unlock()
+
+    
+    if strategyInfo.Strategy != nil {
+        return nil
+    }
+
     var strategy UpstreamStrategy
 
     switch algorithm {
     case "round_robin", "":
-    	ids := make([]string, 0, len(destinations))
-    
+        ids := make([]string, 0, len(destinations))
+
         for _, destination := range destinations {
             if destination.Active && destination.Healthy {
                 ids = append(ids, destination.ID)
             }
         }
-    
+
         strategy = &RoundRobinStrategy{
             DestinationIDs: ids,
-            CurrentIndex:  0,
+            CurrentIndex:   0,
         }
 
     case "weighted_round_robin":
@@ -73,31 +92,39 @@ func (dm *DestinationManager) SetStartInfo(upstreamID string, algorithm string, 
             Weights:        make(map[string]int),
             TotalWeight:    0,
         }
-    
+
         for _, destination := range destinations {
-        	if !destination.Active || !destination.Healthy || destination.Weight <= 0 {
+            if !destination.Active || !destination.Healthy || destination.Weight <= 0 {
                 continue
             }
+
             weighted.Weights[destination.ID] = destination.Weight
             weighted.CurrentWeights[destination.ID] = 0
             weighted.TotalWeight += destination.Weight
         }
-    
+
         strategy = weighted
 
     default:
         return fmt.Errorf("unsupported load balancing algorithm: %s", algorithm)
     }
 
-    dm.Mutex.Lock()
-    defer dm.Mutex.Unlock()
-
-    dm.Destinations[upstreamID] = &StrategyInfo{
-        Strategy:    strategy,
-        Mutex:    sync.RWMutex{},
-    }
+    strategyInfo.Strategy = strategy
 
     return nil
+}
+
+func (dm *DestinationManager) CheckStartInfo(upstreamID string, algorithm string, destinations []*models.UpstreamInstance) (*StrategyInfo, error) {
+    strategyInfo, err := dm.GetStartInfo(upstreamID)
+    if err == nil {
+        return strategyInfo, nil
+    }
+
+    if err := dm.SetStartInfo(upstreamID, algorithm, destinations); err != nil {
+        return nil, err
+    }
+
+    return dm.GetStartInfo(upstreamID)
 }
 
 type RoundRobinStrategy struct {
@@ -228,6 +255,94 @@ func (wrr *WeightedRoundRobinStrategy) RemoveDestination(destinationID string) e
     delete(wrr.Weights, destinationID)
     delete(wrr.CurrentWeights, destinationID)
     wrr.TotalWeight -= weight
+
+    return nil
+}
+
+
+func Init() error {
+    routines := 10
+
+    if value := os.Getenv("DESTINATION_MANAGER_ROUTINES"); value != "" {
+        count, err := strconv.Atoi(value)
+        if err != nil || count <= 0 {
+            return fmt.Errorf("invalid DESTINATION_MANAGER_ROUTINES value")
+        }
+        routines = count
+    }
+
+    count, err := repo.GLOBAL_DB.DestinationRepo.CountActiveHealthyDestinations(context.Background())
+    if err != nil {
+        return err
+    }
+
+    if count == 0 {
+        return nil
+    }
+
+    batchItems := (count + routines - 1) / routines
+
+    var wg sync.WaitGroup
+    
+    type BatchResult struct {
+        Destinations map[string][]*models.UpstreamInstance//instances group togeth abssed on upstreams 
+        UpstreamIDs  []string//all unque upstreams
+        Err          error
+    }
+    
+    results := make(chan BatchResult, routines)
+    
+    for i := 0; i < routines; i++ {
+        offset := i * batchItems
+    
+        if offset >= count {
+            break
+        }
+    
+        wg.Add(1)
+    
+        go func(offset int) {
+            defer wg.Done()
+    
+            batch, err := repo.GLOBAL_DB.DestinationRepo.GetActiveHealthyDestinations(
+                context.Background(), batchItems, offset,
+            )
+    
+            upstreamIDs := make([]string, 0, len(batch))
+            for upstreamID := range batch {
+                upstreamIDs = append(upstreamIDs, upstreamID)
+            }
+    
+            results <- BatchResult{
+                Destinations: batch,
+                UpstreamIDs:  upstreamIDs,
+                Err:          err,
+            }
+        }(offset)
+    }
+
+    wg.Wait()
+    close(results)
+
+    for result := range results {
+	    options, err := repo.GLOBAL_DB.UpstreamRepo.GetLoadBalancingOptionsByIDs(
+	        context.Background(), result.UpstreamIDs,
+	    )
+	    if err != nil {
+	        return fmt.Errorf("failed to get load balancing options: %w", err)
+	    }
+	    
+	    for upstreamID, instances := range result.Destinations {
+	        algorithm, exists := options[upstreamID]
+	        if !exists {
+	            return fmt.Errorf("load balancing options not found for upstream %s", upstreamID)
+	        }
+	    
+	        if err := DESTINATION_MANAGER.SetStartInfo(upstreamID, algorithm.Algorithm, instances); err != nil {
+	            return fmt.Errorf("failed to initialize upstream strategy: %w", err)
+	        }
+	    }
+    }
 
     return nil
 }
